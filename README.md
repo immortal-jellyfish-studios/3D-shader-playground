@@ -166,5 +166,3 @@ On another page:
 ## License
 
 MIT License — © [https://www.immortal-jellyfish-studios.com] - If you use these shaders in a project, a link back is always appreciated!
-
-```
