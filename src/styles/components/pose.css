@@ -1,0 +1,23 @@
+.pose {
+  margin-top: 10px;
+}
+.pose-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.pose-axes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin: 8px 0 10px;
+}
+.pose-axis {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 6px;
+}
+.pose-axis .button {
+  padding-inline: 0;
+}

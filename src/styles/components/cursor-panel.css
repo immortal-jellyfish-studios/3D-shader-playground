@@ -1,0 +1,25 @@
+.axis {
+  margin-bottom: 14px;
+}
+.axis-title {
+  margin-bottom: 6px;
+  font-weight: 550;
+}
+.slot {
+  margin-bottom: 8px;
+}
+.slot .select {
+  width: 100%;
+  max-width: none;
+}
+.slot-range {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  color: var(--ink-soft);
+}
+.slot-range .number {
+  border-color: var(--line);
+  color: var(--ink);
+}

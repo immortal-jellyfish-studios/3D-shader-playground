@@ -1,0 +1,34 @@
+/* The room is a neutral graphite, so that colours on the stage read true. Red marks only what is on the
+   stage now, and the export. */
+:root {
+  --shell: #2e3134;
+  --tray: #3a3e42;
+  --well: #24272a;
+  --line: #4a4f54;
+  --ink: #f0f2f3;
+  --ink-soft: #b4babf;
+  --mark: #fd5457;
+  --on-mark: #24090a;
+  --focus: #ffffff;
+
+  --text-small: 0.8125rem;
+  --text: 0.875rem;
+  --text-large: 1.25rem;
+  --text-stage: clamp(1.375rem, 0.9rem + 1.5vw, 2.5rem);
+
+  --gap: 16px;
+  --corner: 3px;
+  --library-width: 316px;
+  --settings-width: 340px;
+
+  --sans: 'Commissioner', ui-sans-serif, system-ui, sans-serif;
+  --maths: 'STIX Two Text', 'Cambria Math', Cambria, 'DejaVu Serif', Georgia, serif;
+
+  /* the colour picker reads these */
+  --ijcp-bg: var(--tray);
+  --ijcp-fg: var(--ink);
+  --ijcp-line: var(--line);
+  --ijcp-field: var(--well);
+
+  color-scheme: dark;
+}

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Shader playground</title>
+    <meta name="description" content="A library of 3D models, shaders, bodies and finishes to mix, tune and export as JSON." />
+    <meta name="theme-color" content="#2e3134" />
+    <link rel="icon" href="./public/favicon.ico" sizes="any" />
+    <link rel="manifest" href="./public/site.webmanifest" />
+    <link rel="stylesheet" href="./src/styles/main.css" />
+    <!-- Lets the browser run src/ as it is, without a build. `npm run build` leaves this out. -->
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://unpkg.com/three@0.128.0/build/three.module.js",
+          "three/examples/jsm/": "https://unpkg.com/three@0.128.0/examples/jsm/"
+        }
+      }
+    </script>
+    <script type="module" src="./src/scripts/main.js"></script>
+  </head>
+  <body>
+    <div id="app" class="shell" data-view="mix" data-ink="light" data-side="library">
+      <noscript><p class="cannot-run">The playground draws everything with JavaScript. Turn it on to use it.</p></noscript>
+    </div>
+  </body>
+</html>

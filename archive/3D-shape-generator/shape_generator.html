@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IJS Shape Lab — Jitter & Export</title>
+<link rel="stylesheet" href="css/shape_generator.css">
+</head>
+<body>
+
+<!-- ============================ --> <!-- ============================ --> <!-- ============================ -->
+<!-- ============================ --> <!-- ======= DOM STRUCTURE ====== --> <!-- ============================ -->
+<!-- ============================ --> <!-- ============================ --> <!-- ============================ -->
+
+<div id="stage">
+    <canvas id="c"></canvas>
+
+    <!-- Shape picker. Both rows are filled in by shape_generator.js from CATEGORIES and SHAPES. -->
+    <nav id="shape-nav" aria-label="Shapes">
+        <div id="cat-tabs"></div>
+        <div id="shape-tabs"></div>
+    </nav>
+
+    <div id="shape-info">
+        <div id="shape-label"></div>
+        <div id="shape-eq"></div>
+    </div>
+
+    <div id="stage-tools">
+        <button type="button" class="tab" id="reset-view-btn" title="Put the camera back where it started">Reset view</button>
+        <button type="button" class="tab" id="png-btn" title="Download the stage as an image">Save PNG</button>
+    </div>
+</div>
+
+<div id="panel">
+    <div id="panel-header">
+        IJS Shape Lab <span>Three.js r128</span>
+    </div>
+
+    <div id="panel-scroll">
+
+        <div class="group" id="shape-params">
+            <button type="button" class="group-title" aria-expanded="true"><span id="params-title">Shape</span></button>
+            <div class="group-body">
+                <div id="shape-params-body"></div>
+                <p class="hint" id="params-note" hidden></p>
+                <p class="hint" id="params-empty" hidden>An uploaded model has no equation to tune. Set its size under Upload.</p>
+                <div class="btn-row" id="param-actions">
+                    <button type="button" class="action-btn secondary" id="rand-btn" title="Roll new values for this shape. Size and mesh detail stay as they are.">Randomize</button>
+                    <button type="button" class="action-btn secondary" id="reset-btn" title="Put this shape's values back to their defaults">Reset shape</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="group" id="upload-group" hidden>
+            <button type="button" class="group-title" aria-expanded="true">Upload a 3D model</button>
+            <div class="group-body">
+                <div id="upload-zone">
+                    <p>Drop a file here or click to browse</p>
+                    <small>STL, OBJ, GLB or GLTF</small>
+                </div>
+                <input type="file" id="upload-file" accept=".stl,.obj,.glb,.gltf">
+                <div id="upload-status"></div>
+                <div class="row">
+                    <label for="upload-autoscale">auto-scale</label>
+                    <input type="checkbox" id="upload-autoscale" checked>
+                    <span class="note">fit to the stage</span>
+                </div>
+                <div class="row">
+                    <label for="upload-scale">scale</label>
+                    <input type="range" id="upload-scale" min="0.01" max="10" step="0.01" value="1">
+                    <span class="val" id="v_upload-scale">1.00</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="group">
+            <button type="button" class="group-title" aria-expanded="true">Render</button>
+            <div class="group-body">
+                <div class="row"><label for="wireframe">wireframe</label><input type="checkbox" id="wireframe" checked></div>
+                <div class="row"><label for="solidwire">solid + wire</label><input type="checkbox" id="solidwire" checked></div>
+                <div class="row"><label for="colour">shape colour</label><input type="color" id="colour" value="#eae9e1"><span class="val hex" id="v_colour">#eae9e1</span></div>
+                <div class="row"><label for="shaderColour">shader colour</label><input type="color" id="shaderColour" value="#ffffff"><span class="val hex" id="v_shaderColour">#ffffff</span></div>
+                <div class="row"><label for="bgColour">bg colour</label><input type="color" id="bgColour" value="#000000"><span class="val hex" id="v_bgColour">#000000</span></div>
+                <div class="row"><label for="opacity">opacity</label><input type="range" id="opacity" min="0.05" max="1" step="0.01" value="0.85"><span class="val" id="v_opacity">0.85</span></div>
+                <div class="row"><label for="fog">fog density</label><input type="range" id="fog" min="0" max="0.2" step="0.001" value="0.04"><span class="val" id="v_fog">0.040</span></div>
+            </div>
+        </div>
+
+        <div class="group" id="shader-params">
+            <button type="button" class="group-title" aria-expanded="true">Mesh shaders</button>
+            <div class="group-body">
+                <div id="shader-tabs" class="tab-set">
+                    <button type="button" class="tab active" data-shader="none">None</button>
+                    <button type="button" class="tab" data-shader="wave">Wave</button>
+                    <button type="button" class="tab" data-shader="pencil">Pencil</button>
+                    <button type="button" class="tab" data-shader="dots">Dots</button>
+                    <button type="button" class="tab" data-shader="toon">Toon</button>
+                    <button type="button" class="tab" data-shader="stripes">Stripes</button>
+                    <button type="button" class="tab" data-shader="deform">Deform</button>
+                    <button type="button" class="tab" data-shader="attraction">Attraction</button>
+                </div>
+                <p class="hint">Shaders light the shape from the cursor in Shade / Morph mode.</p>
+            </div>
+        </div>
+
+        <div class="group">
+            <button type="button" class="group-title" aria-expanded="true">Motion</button>
+            <div class="group-body">
+                <div class="row"><label for="stopRotation">stop rotation</label><input type="checkbox" id="stopRotation"></div>
+                <div class="row"><label for="rotX">rot speed X</label><input type="range" id="rotX" min="-2" max="2" step="0.01" value="0.15"><span class="val" id="v_rotX">0.15</span></div>
+                <div class="row"><label for="rotY">rot speed Y</label><input type="range" id="rotY" min="-2" max="2" step="0.01" value="0.1"><span class="val" id="v_rotY">0.10</span></div>
+                <div class="row"><label for="rotZ">rot speed Z</label><input type="range" id="rotZ" min="-2" max="2" step="0.01" value="0"><span class="val" id="v_rotZ">0.00</span></div>
+                <div class="row"><label for="bobAmt">bob amount</label><input type="range" id="bobAmt" min="0" max="2" step="0.01" value="0.3"><span class="val" id="v_bobAmt">0.30</span></div>
+                <div class="row"><label for="bobSpd">bob speed</label><input type="range" id="bobSpd" min="0" max="4" step="0.01" value="0.4"><span class="val" id="v_bobSpd">0.40</span></div>
+            </div>
+        </div>
+
+        <div class="group" id="cursor-interaction">
+            <button type="button" class="group-title" aria-expanded="true">Cursor interaction</button>
+            <div class="group-body">
+                <div id="cursor-tabs" class="tab-set">
+                    <button type="button" class="tab" data-mode="none">None</button>
+                    <button type="button" class="tab active" data-mode="splash">Splash (Physics)</button>
+                    <button type="button" class="tab" data-mode="shade">Shade / Morph</button>
+                </div>
+                <p class="hint">Splash pushes Jitterballs. Shade / Morph drives Shaders and Blob.</p>
+            </div>
+        </div>
+
+        <div class="group collapsed">
+            <button type="button" class="group-title" aria-expanded="false">Elastic physics (Jitterballs)</button>
+            <div class="group-body">
+                <div class="row"><label for="jitterEnabled">enable balls</label><input type="checkbox" id="jitterEnabled"></div>
+                <div class="row"><label for="j_size">ball size</label><input type="range" id="j_size" min="0.05" max="1.5" step="0.01" value="0.25"><span class="val" id="v_j_size">0.25</span></div>
+                <div class="row"><label for="j_radius">mouse radius</label><input type="range" id="j_radius" min="0.1" max="5.0" step="0.1" value="2.0"><span class="val" id="v_j_radius">2.00</span></div>
+                <div class="row"><label for="j_push">push force</label><input type="range" id="j_push" min="0.01" max="1.0" step="0.01" value="0.15"><span class="val" id="v_j_push">0.15</span></div>
+                <div class="row"><label for="j_spring">spring return</label><input type="range" id="j_spring" min="0.01" max="0.5" step="0.01" value="0.08"><span class="val" id="v_j_spring">0.08</span></div>
+                <div class="row"><label for="j_fric">friction</label><input type="range" id="j_fric" min="0.7" max="0.99" step="0.01" value="0.92"><span class="val" id="v_j_fric">0.92</span></div>
+
+                <div class="sub-block">
+                    <div class="sub-title">Orbital wandering (chaos)</div>
+                    <div class="row"><label for="j_amp">amplitude</label><input type="range" id="j_amp" min="0" max="3" step="0.05" value="0.2"><span class="val" id="v_j_amp">0.20</span></div>
+                    <div class="row"><label for="j_freq">frequency</label><input type="range" id="j_freq" min="0.1" max="6" step="0.05" value="0.5"><span class="val" id="v_j_freq">0.50</span></div>
+                    <div class="row"><label for="j_nd">noise density</label><input type="range" id="j_nd" min="0.1" max="4" step="0.05" value="0.5"><span class="val" id="v_j_nd">0.50</span></div>
+                    <div class="row"><label for="j_ns">noise strength</label><input type="range" id="j_ns" min="0" max="2" step="0.05" value="0.0"><span class="val" id="v_j_ns">0.00</span></div>
+                </div>
+                <div class="sub-block">
+                    <div class="sub-title">Cluster options</div>
+                    <div class="row"><label for="j_cluster2">2nd cluster</label><input type="checkbox" id="j_cluster2"><span class="note">mirror offset</span></div>
+                    <div class="row"><label for="j_clusterOffset">cluster offset</label><input type="range" id="j_clusterOffset" min="0.5" max="6" step="0.1" value="2.5"><span class="val" id="v_j_clusterOffset">2.50</span></div>
+                    <div class="row"><label for="j_mouseTest">test mouse react</label><input type="checkbox" id="j_mouseTest"><span class="note">show cursor ring</span></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="group collapsed">
+            <button type="button" class="group-title" aria-expanded="false">Blob reactivity (mouse)</button>
+            <div class="group-body">
+                <div class="row"><label for="blobReactOn">enable</label><input type="checkbox" id="blobReactOn"></div>
+                <div class="row"><label for="blobReact">reactivity</label><input type="range" id="blobReact" min="0" max="5" step="0.05" value="1"><span class="val" id="v_blobReact">1.00</span></div>
+                <div class="row"><label for="blobBaseAmp">amplitude</label><input type="range" id="blobBaseAmp" min="0" max="3" step="0.05" value="0.4"><span class="val" id="v_blobBaseAmp">0.40</span></div>
+                <div class="row"><label for="blobBaseFreq">frequency</label><input type="range" id="blobBaseFreq" min="0.1" max="6" step="0.05" value="2"><span class="val" id="v_blobBaseFreq">2.00</span></div>
+                <div class="row"><label for="blobNoiseDensity">noise density</label><input type="range" id="blobNoiseDensity" min="0.1" max="4" step="0.05" value="1"><span class="val" id="v_blobNoiseDensity">1.00</span></div>
+                <div class="row"><label for="blobNoiseStrength">noise strength</label><input type="range" id="blobNoiseStrength" min="0" max="2" step="0.05" value="0.6"><span class="val" id="v_blobNoiseStrength">0.60</span></div>
+                <div class="row"><label for="blobLerp">lerp speed</label><input type="range" id="blobLerp" min="0.001" max="0.05" step="0.001" value="0.008"><span class="val" id="v_blobLerp">0.008</span></div>
+            </div>
+        </div>
+
+        <div class="group collapsed">
+            <button type="button" class="group-title" aria-expanded="false">Camera &amp; placement</button>
+            <div class="group-body">
+                <div class="row"><label for="camX">cam X</label><input type="range" id="camX" class="cam-slider" min="-20" max="20" step="0.1" value="0"><span class="val" id="v_camX">0.0</span></div>
+                <div class="row"><label for="camY">cam Y</label><input type="range" id="camY" class="cam-slider" min="-20" max="20" step="0.1" value="0"><span class="val" id="v_camY">0.0</span></div>
+                <div class="row"><label for="camZ">cam Z</label><input type="range" id="camZ" class="cam-slider" min="-20" max="20" step="0.1" value="5"><span class="val" id="v_camZ">5.0</span></div>
+                <div class="row"><label for="tarX">target X</label><input type="range" id="tarX" class="cam-slider" min="-20" max="20" step="0.1" value="0"><span class="val" id="v_tarX">0.0</span></div>
+                <div class="row"><label for="tarY">target Y</label><input type="range" id="tarY" class="cam-slider" min="-20" max="20" step="0.1" value="0"><span class="val" id="v_tarY">0.0</span></div>
+                <div class="row"><label for="tarZ">target Z</label><input type="range" id="tarZ" class="cam-slider" min="-20" max="20" step="0.1" value="0"><span class="val" id="v_tarZ">0.0</span></div>
+                <div class="row"><label for="meshX">mesh offset X</label><input type="range" id="meshX" min="-20" max="20" step="0.1" value="0"><span class="val" id="v_meshX">0.00</span></div>
+                <div class="row"><label for="meshY">mesh offset Y</label><input type="range" id="meshY" min="-20" max="20" step="0.1" value="0"><span class="val" id="v_meshY">0.00</span></div>
+                <div class="row"><label for="meshZ">mesh offset Z</label><input type="range" id="meshZ" min="-20" max="20" step="0.1" value="0"><span class="val" id="v_meshZ">0.00</span></div>
+            </div>
+        </div>
+
+    </div>
+
+    <div id="output-box">
+        <p>Console</p>
+        <pre id="output-text"></pre>
+        <div class="export-row">
+            <button type="button" id="copy-btn" class="action-btn secondary" onclick="copyOut()">Copy TXT</button>
+            <button type="button" id="export-json-btn" class="action-btn" onclick="exportJSON()">↓ Export JSON</button>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/STLLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/OBJLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+
+<!-- In-page colour picker: the browser's own can open outside the window -->
+<script src="../ijs-colour-picker.js" defer></script>
+<script src="js/shape_generator.js"></script>
+</body>
+</html>

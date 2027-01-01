@@ -1,0 +1,30 @@
+.button {
+  padding: 6px 11px;
+  border-radius: var(--corner);
+  background: var(--tray);
+  font-weight: 550;
+  line-height: 1.4;
+  text-align: center;
+  white-space: nowrap;
+}
+.button:hover {
+  background: var(--line);
+}
+.button-main {
+  background: var(--mark);
+  color: var(--on-mark);
+  font-weight: 650;
+}
+.button-main:hover {
+  background: #ff7376;
+}
+.text-button {
+  color: var(--ink-soft);
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 3px;
+}
+.text-button:hover {
+  color: var(--ink);
+  text-decoration-color: currentColor;
+}

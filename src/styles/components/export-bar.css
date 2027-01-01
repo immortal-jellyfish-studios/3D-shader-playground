@@ -1,0 +1,17 @@
+.export-bar {
+  padding: 10px var(--gap) 14px;
+  border-top: 1px solid var(--line);
+}
+.export-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 28px;
+  cursor: pointer;
+}
+.export-buttons {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 8px;
+  margin-top: 6px;
+}

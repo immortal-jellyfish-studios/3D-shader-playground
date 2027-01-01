@@ -1,0 +1,16 @@
+/* Icons are masks, so they take the colour of the text around them. */
+.icon {
+  display: block;
+  width: 20px;
+  height: 20px;
+  background: currentColor;
+  -webkit-mask: var(--icon) center / contain no-repeat;
+  mask: var(--icon) center / contain no-repeat;
+}
+.icon-frame { --icon: url('../../assets/icons/frame.svg'); }
+.icon-pause { --icon: url('../../assets/icons/pause.svg'); }
+.icon-play { --icon: url('../../assets/icons/play.svg'); }
+.icon-picture { --icon: url('../../assets/icons/picture.svg'); }
+.icon-full { --icon: url('../../assets/icons/full.svg'); }
+.icon-unfull { --icon: url('../../assets/icons/unfull.svg'); }
+.icon-upload { --icon: url('../../assets/icons/upload.svg'); }

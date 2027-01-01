@@ -1,0 +1,27 @@
+.stage-tools {
+  position: absolute;
+  right: 16px;
+  bottom: 18px;
+  display: flex;
+  border-radius: var(--corner);
+  background: var(--shell);
+  color: var(--ink);
+}
+.tool {
+  padding: 9px;
+  border-radius: var(--corner);
+}
+.tool:hover {
+  background: var(--line);
+}
+.tool:focus-visible {
+  outline-offset: -2px;
+}
+@media (max-width: 820px) {
+  .stage-tools {
+    top: 8px;
+    right: 8px;
+    bottom: auto;
+    flex-direction: column;
+  }
+}

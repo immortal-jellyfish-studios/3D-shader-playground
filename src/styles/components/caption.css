@@ -1,0 +1,63 @@
+/* The mix, said as a sentence. Its underlined parts are how you change it. */
+.caption {
+  position: absolute;
+  left: 24px;
+  bottom: 20px;
+  max-width: min(calc(100% - 230px), 34em);
+  text-shadow: 0 0 0.7em var(--on-stage-shade), 0 0 0.2em var(--on-stage-shade);
+  pointer-events: none;
+}
+.sentence {
+  max-width: 21em;
+  font-size: var(--text-stage);
+  font-weight: 560;
+  line-height: 1.18;
+  letter-spacing: -0.015em;
+  font-variation-settings: 'FLAR' 100, 'VOLM' 100;
+  text-wrap: balance;
+}
+/* keeps a comma with the words before it */
+.sentence-run {
+  white-space: nowrap;
+}
+.sentence-part {
+  display: inline;
+  white-space: normal;
+  pointer-events: auto;
+  text-decoration: underline;
+  text-decoration-thickness: 0.055em;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-underline-offset: 0.16em;
+}
+.sentence-part:hover {
+  text-decoration-color: var(--mark);
+  text-decoration-thickness: 0.09em;
+}
+.sentence-part:focus-visible {
+  outline-color: var(--on-stage);
+}
+.sentence-part.is-plain {
+  opacity: 0.62;
+}
+.sentence-part.is-plain:is(:hover, :focus-visible) {
+  opacity: 1;
+}
+.caption .equation {
+  margin-bottom: 8px;
+  opacity: 0.8;
+  white-space: pre-wrap;
+}
+.caption .equation:empty {
+  display: none;
+}
+
+@media (max-width: 820px) {
+  .caption {
+    left: 16px;
+    bottom: 12px;
+    max-width: calc(100% - 76px);
+  }
+  .caption .equation {
+    display: none;
+  }
+}

@@ -1,0 +1,22 @@
+/* Entry point: the partials, from the general to the particular. */
+@import './base/reset.css';
+@import './base/variables.css';
+@import './base/typography.css';
+
+@import './layout/shell.css';
+@import './layout/panels.css';
+@import './layout/stage.css';
+
+@import './components/icon.css';
+@import './components/button.css';
+@import './components/tabs.css';
+@import './components/library.css';
+@import './components/settings-group.css';
+@import './components/control.css';
+@import './components/cursor-panel.css';
+@import './components/pose.css';
+@import './components/export-bar.css';
+@import './components/caption.css';
+@import './components/stage-tools.css';
+@import './components/message.css';
+@import './components/drop-zone.css';

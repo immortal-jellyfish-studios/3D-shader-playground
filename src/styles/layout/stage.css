@@ -1,0 +1,26 @@
+.stage {
+  --on-stage: #fff;
+  --on-stage-shade: rgb(0 0 0 / 0.55);
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  background: #101114;
+  color: var(--on-stage);
+}
+.shell[data-ink='dark'] .stage {
+  --on-stage: #17181a;
+  --on-stage-shade: rgb(255 255 255 / 0.6);
+}
+.stage-holder {
+  position: absolute;
+  inset: 0;
+}
+.stage-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.shell[data-view='mix'] #stage-scene,
+.shell[data-view='scene'] #stage-mix {
+  display: none;
+}

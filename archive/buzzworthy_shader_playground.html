@@ -1,0 +1,2111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Shader Playground — Honey Ball / Bubbles / Noise / Parallax</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0d0d10;
+    --bg-2: #121218;
+    --ink: #eeeef2;
+    --ink-dim: #8b8b96;
+    --honey: #e8a33d;
+    --hairline: rgba(238,238,242,0.12);
+    --panel-w: 312px;
+    --mono: "IBM Plex Mono", ui-monospace, monospace;
+    --disp: "Space Grotesk", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--disp);
+    overflow-x: hidden;
+  }
+  ::selection { background: var(--honey); color: #111; }
+
+  /* ---------- sections ---------- */
+  section.fx {
+    position: relative;
+    min-height: 100vh;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .gl-holder {
+    position: absolute; inset: 0;
+    overflow: hidden;
+  }
+  .gl-holder { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+  .gl-holder canvas { display: block; width: 100%; height: 100%; }
+  .gl-error { padding: 40vh 24px 0; text-align: center; color: var(--ink-dim); }
+  .caption {
+    position: absolute;
+    left: clamp(20px, 4vw, 64px);
+    bottom: clamp(20px, 4vw, 56px);
+    pointer-events: none;
+    max-width: 520px;
+    z-index: 2;
+    text-shadow: 0 1px 18px rgba(8,8,12,.55);
+  }
+  .caption .eyebrow {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--honey);
+    margin-bottom: 10px;
+  }
+  .caption h2 {
+    font-size: clamp(34px, 5.5vw, 72px);
+    font-weight: 500;
+    line-height: 0.98;
+    letter-spacing: -0.02em;
+  }
+  .caption p {
+    margin-top: 14px;
+    color: rgba(238,238,242,.74);
+    font-size: 14px;
+    line-height: 1.55;
+  }
+  .caption .hint { pointer-events: auto; }
+  .caption .hint button {
+    margin-top: 16px; margin-right: 8px;
+    font-family: var(--mono); font-size: 12px;
+    background: transparent; color: var(--ink);
+    border: 1px solid var(--hairline);
+    padding: 8px 14px; border-radius: 999px;
+    cursor: pointer; transition: border-color .2s, color .2s;
+  }
+  .caption .hint button:hover { border-color: var(--honey); color: var(--honey); }
+
+  header.top {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 20;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px clamp(20px, 4vw, 64px);
+    mix-blend-mode: difference;
+    pointer-events: none;
+  }
+  header.top .brand { font-family: var(--mono); font-size: 12px; letter-spacing: .14em; text-transform: uppercase; }
+  header.top nav { display: flex; gap: 18px; pointer-events: auto; }
+  header.top nav a { color: var(--ink); font-family: var(--mono); font-size: 11px; text-decoration: none; opacity: .65; }
+  header.top nav a:hover { opacity: 1; }
+
+  /* ---------- dev panel ---------- */
+  #panel {
+    position: fixed; top: 0; right: 0; bottom: 0;
+    width: var(--panel-w); z-index: 30;
+    background: rgba(14,14,18,0.92);
+    backdrop-filter: blur(14px);
+    border-left: 1px solid var(--hairline);
+    display: flex; flex-direction: column;
+    transform: translateX(0);
+    transition: transform .35s cubic-bezier(.4,0,.2,1);
+  }
+  #panel.collapsed { transform: translateX(var(--panel-w)); }
+  #panel-toggle {
+    position: absolute; left: -40px; top: 50%;
+    transform: translateY(-50%);
+    width: 40px; height: 96px;
+    background: rgba(14,14,18,0.92);
+    border: 1px solid var(--hairline); border-right: none;
+    border-radius: 8px 0 0 8px;
+    color: var(--honey); cursor: pointer;
+    font-family: var(--mono); font-size: 11px;
+    writing-mode: vertical-rl; letter-spacing: .2em;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #panel-head {
+    padding: 18px 18px 12px;
+    border-bottom: 1px solid var(--hairline);
+    display: flex; justify-content: space-between; align-items: baseline;
+  }
+  #panel-head h1 { font-size: 14px; font-weight: 500; letter-spacing: .04em; }
+  #fps { font-family: var(--mono); font-size: 11px; color: var(--ink-dim); }
+  #panel-body { overflow-y: auto; flex: 1; padding-bottom: 40px; scrollbar-width: thin; scrollbar-color: #333 transparent; }
+
+  .grp { border-bottom: 1px solid var(--hairline); }
+  .grp > .grp-head {
+    width: 100%; display: flex; justify-content: space-between; align-items: center;
+    padding: 13px 18px;
+    background: none; border: none; color: var(--ink);
+    font-family: var(--mono); font-size: 11px; letter-spacing: .16em; text-transform: uppercase;
+    cursor: pointer;
+  }
+  .grp > .grp-head .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ink-dim); transition: background .2s; }
+  .grp.live > .grp-head .dot { background: var(--honey); box-shadow: 0 0 8px var(--honey); }
+  .grp-body { display: none; padding: 4px 18px 18px; }
+  .grp.open .grp-body { display: block; }
+
+  .on-paper .caption { color: #17151c; text-shadow: 0 0 10px #f3f1ec, 0 0 4px #f3f1ec; }
+  .on-paper .caption p { color: #35323c; }
+  .on-paper .caption .eyebrow { color: #7a4a06; }
+  .on-paper .caption .hint button { color: #17151c; border-color: rgba(23,21,28,.45); background: rgba(243,241,236,.8); }
+  .grp-body h3.sec {
+    margin: 22px 0 2px; padding-top: 12px; border-top: 1px solid var(--hairline);
+    font-family: var(--mono); font-size: 11px; font-weight: 500; color: var(--honey);
+  }
+  .ctl { margin-top: 12px; }
+  .ctl label {
+    display: flex; justify-content: space-between;
+    font-family: var(--mono); font-size: 11px; color: var(--ink-dim);
+    margin-bottom: 6px;
+  }
+  .ctl label output { color: var(--ink); }
+  input[type=range] {
+    -webkit-appearance: none; appearance: none;
+    width: 100%; height: 18px; background: transparent; cursor: pointer;
+  }
+  input[type=range]::-webkit-slider-runnable-track { height: 2px; background: #2c2c34; border-radius: 1px; }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 12px; height: 12px; border-radius: 50%;
+    background: var(--honey); margin-top: -5px;
+    border: 2px solid var(--bg);
+  }
+  input[type=range]::-moz-range-track { height: 2px; background: #2c2c34; }
+  input[type=range]::-moz-range-thumb { width: 10px; height: 10px; border-radius: 50%; background: var(--honey); border: 2px solid var(--bg); }
+
+  .ctl-row { display: flex; gap: 10px; align-items: center; margin-top: 12px; }
+  .ctl-row .lbl { font-family: var(--mono); font-size: 11px; color: var(--ink-dim); flex: 1; }
+  input[type=color] {
+    width: 40px; height: 24px; padding: 0; border: 1px solid var(--hairline);
+    border-radius: 4px; background: none; cursor: pointer;
+  }
+  input[type=checkbox] { accent-color: var(--honey); width: 14px; height: 14px; cursor: pointer; }
+  .btn {
+    font-family: var(--mono); font-size: 11px;
+    background: transparent; color: var(--ink);
+    border: 1px solid var(--hairline); border-radius: 6px;
+    padding: 7px 10px; cursor: pointer; transition: border-color .15s, color .15s;
+  }
+  .btn:hover { border-color: var(--honey); color: var(--honey); }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+
+  select {
+    font-family: var(--mono); font-size: 11px; color: var(--ink); background: #1a1a21;
+    border: 1px solid var(--hairline); border-radius: 4px; padding: 4px 6px; cursor: pointer;
+  }
+  #panel-foot { padding: 14px 18px 16px; border-top: 1px solid var(--hairline); }
+  #export-json {
+    width: 100%; padding: 11px; border: none; border-radius: 6px; cursor: pointer;
+    font-family: var(--mono); font-size: 12px; font-weight: 500; background: var(--honey); color: #14100a;
+    transition: filter .15s;
+  }
+  #export-json:hover { filter: brightness(1.12); }
+  #export-status { margin-top: 8px; font-family: var(--mono); font-size: 10.5px; line-height: 1.45; color: var(--ink-dim); overflow-wrap: anywhere; }
+  :is(button, input, select, a):focus-visible { outline: 2px solid var(--honey); outline-offset: 2px; }
+
+  footer {
+    padding: 60px clamp(20px, 4vw, 64px);
+    font-family: var(--mono); font-size: 11px; color: var(--ink-dim);
+  }
+
+  @media (max-width: 720px) {
+    :root { --panel-w: 86vw; }
+    .caption { max-width: 80vw; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    #panel { transition: none; }
+  }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand">shader.lab — honey / bubbles / noise / parallax</div>
+  <nav>
+    <a href="#sec-ball">01 ball</a>
+    <a href="#sec-bubbles">02 bubbles</a>
+    <a href="#sec-noise">03 noise</a>
+    <a href="#sec-parallax">04 parallax</a>
+  </nav>
+</header>
+
+<!-- ============ 01 HONEY BALL ============ -->
+<section class="fx" id="sec-ball" data-scene="ball">
+  <div class="gl-holder"></div>
+  <div class="caption">
+    <div class="eyebrow">01 — full pipeline</div>
+    <h2>Honey Ball</h2>
+    <p>A thick, refracting body with real absorption, so the middle runs deep and the edges glow. Press into it, stroke it, or drag to spin. Bubbles render to an FBO and are seen only through the honey.</p>
+    <div class="hint">
+      <button data-act="pulse-cw">pulse ⟳</button>
+      <button data-act="pulse-ccw">pulse ⟲</button>
+      <button data-act="next-tex">swap texture</button>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 02 BUBBLES ============ -->
+<section class="fx" id="sec-bubbles" data-scene="bubbles">
+  <div class="gl-holder"></div>
+  <div class="caption">
+    <div class="eyebrow">02 — bubbles-fbo.js</div>
+    <h2>Bubble Field</h2>
+    <p>Soap-film bubbles that refract each other and the water behind them. Sweep the cursor to part them, click one to pop it, or hold on empty space to gather them and let go.</p>
+  </div>
+</section>
+
+<!-- ============ 03 NOISE ============ -->
+<section class="fx" id="sec-noise" data-scene="noise">
+  <div class="gl-holder"></div>
+  <div class="caption">
+    <div class="eyebrow">03 — vertex displacement</div>
+    <h2>Noise Lab</h2>
+    <p>The 4D simplex displacement on its own, with recomputed normals and contour lines that trace its height. Click and drag to stretch it like rubber skin, then let go and watch it snap back.</p>
+  </div>
+</section>
+
+<!-- ============ 04 PARALLAX ============ -->
+<section class="fx" id="sec-parallax" data-scene="parallax">
+  <div class="gl-holder"></div>
+  <div class="caption">
+    <div class="eyebrow">04 — cam-parallax.js</div>
+    <h2>Camera Parallax</h2>
+    <p>Eased camera drift toward the cursor with constant lookAt(0,0,0). A lamp follows the cursor and throws soft shadows, and blocks turn to face it. Click to send a shockwave through the grid.</p>
+  </div>
+</section>
+
+<footer>built from main-three-scene.js · honey-ball.js · bubbles-fbo.js · cam-parallax.js — everything is generated in the shaders, so there are no image files to load.</footer>
+
+<!-- ============ DEV PANEL ============ -->
+<aside id="panel" data-no-pointer>
+  <button id="panel-toggle" aria-label="Toggle dev panel">panel</button>
+  <div id="panel-head">
+    <h1>Dev Panel</h1>
+    <span id="fps">— fps</span>
+  </div>
+  <div id="panel-body"></div>
+  <div id="panel-foot">
+    <button type="button" id="export-json">export JSON</button>
+    <p id="export-status" role="status">All four shaders, exactly as they are now.</p>
+  </div>
+</aside>
+
+<script id="three-js" src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script id="shader-engine">
+/* ================================================================
+   SHADER ENGINE — self-contained: needs only three.js r128 (WebGL2).
+   Nothing in this script knows about the page or the dev panel, so the
+   "export JSON" button can ship it verbatim. Usage anywhere:
+
+     const fx = ShaderEngine.mount('#hero', 'ball', { params, state });
+     fx.set('ior', 1.3);      // any key from ShaderEngine.scenes.ball.schema
+     fx.dispose();
+================================================================ */
+const ShaderEngine = (() => {
+'use strict';
+
+/* ---------------- GLSL: shared chunks ---------------- */
+const GLSL_NOISE4 = `
+vec4 mod289(vec4 x){ return x - floor(x * (1.0/289.0)) * 289.0; }
+float mod289(float x){ return x - floor(x * (1.0/289.0)) * 289.0; }
+vec4 permute(vec4 x){ return mod289(((x*34.0)+1.0)*x); }
+float permute(float x){ return mod289(((x*34.0)+1.0)*x); }
+vec4 taylorInvSqrt(vec4 r){ return 1.79284291400159 - 0.85373472095314 * r; }
+float taylorInvSqrt(float r){ return 1.79284291400159 - 0.85373472095314 * r; }
+vec4 grad4(float j, vec4 ip){
+  const vec4 ones = vec4(1.0,1.0,1.0,-1.0);
+  vec4 p,s;
+  p.xyz = floor( fract (vec3(j) * ip.xyz) * 7.0) * ip.z - 1.0;
+  p.w = 1.5 - dot(abs(p.xyz), ones.xyz);
+  s = vec4(lessThan(p, vec4(0.0)));
+  p.xyz = p.xyz + (s.xyz*2.0 - 1.0) * s.www;
+  return p;
+}
+#define F4 0.309016994374947451
+float snoise(vec4 v){
+  const vec4 C = vec4(0.138196601125011, 0.276393202250021, 0.414589803375032, -0.447213595499958);
+  vec4 i = floor(v + dot(v, vec4(F4)) );
+  vec4 x0 = v - i + dot(i, C.xxxx);
+  vec4 i0;
+  vec3 isX = step( x0.yzw, x0.xxx );
+  vec3 isYZ = step( x0.zww, x0.yyz );
+  i0.x = isX.x + isX.y + isX.z;
+  i0.yzw = 1.0 - isX;
+  i0.y += isYZ.x + isYZ.y;
+  i0.zw += 1.0 - isYZ.xy;
+  i0.z += isYZ.z;
+  i0.w += 1.0 - isYZ.z;
+  vec4 i3 = clamp( i0, 0.0, 1.0 );
+  vec4 i2 = clamp( i0-1.0, 0.0, 1.0 );
+  vec4 i1 = clamp( i0-2.0, 0.0, 1.0 );
+  vec4 x1 = x0 - i1 + C.xxxx;
+  vec4 x2 = x0 - i2 + C.yyyy;
+  vec4 x3 = x0 - i3 + C.zzzz;
+  vec4 x4 = x0 + C.wwww;
+  i = mod289(i);
+  float j0 = permute( permute( permute( permute(i.w) + i.z) + i.y) + i.x);
+  vec4 j1 = permute( permute( permute( permute (
+             i.w + vec4(i1.w, i2.w, i3.w, 1.0 ))
+           + i.z + vec4(i1.z, i2.z, i3.z, 1.0 ))
+           + i.y + vec4(i1.y, i2.y, i3.y, 1.0 ))
+           + i.x + vec4(i1.x, i2.x, i3.x, 1.0 ));
+  vec4 ip = vec4(1.0/294.0, 1.0/49.0, 1.0/7.0, 0.0);
+  vec4 p0 = grad4(j0, ip);
+  vec4 p1 = grad4(j1.x, ip);
+  vec4 p2 = grad4(j1.y, ip);
+  vec4 p3 = grad4(j1.z, ip);
+  vec4 p4 = grad4(j1.w, ip);
+  vec4 norm = taylorInvSqrt(vec4(dot(p0,p0), dot(p1,p1), dot(p2,p2), dot(p3,p3)));
+  p0 *= norm.x; p1 *= norm.y; p2 *= norm.z; p3 *= norm.w;
+  p4 *= taylorInvSqrt(dot(p4,p4));
+  vec3 m0 = max(0.6 - vec3(dot(x0,x0), dot(x1,x1), dot(x2,x2)), 0.0);
+  vec2 m1 = max(0.6 - vec2(dot(x3,x3), dot(x4,x4)), 0.0);
+  m0 = m0 * m0; m1 = m1 * m1;
+  return 49.0 * ( dot(m0*m0, vec3( dot(p0,x0), dot(p1,x1), dot(p2,x2)))
+               + dot(m1*m1, vec2( dot(p3,x3), dot(p4,x4) ) ) );
+}
+`;
+
+const GLSL_COMMON = `
+#define PI 3.14159265359
+float hash21(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float vnoise(vec2 p){
+  vec2 i = floor(p), f = fract(p); f = f*f*f*(f*(f*6. - 15.) + 10.);
+  return mix(mix(hash21(i), hash21(i + vec2(1,0)), f.x), mix(hash21(i + vec2(0,1)), hash21(i + 1.), f.x), f.y);
+}
+float fbm(vec2 p){
+  float a = .5, s = 0.;
+  for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p + 7.3; a *= .5; }
+  return s;
+}
+`;
+
+/* Procedural photo studio: softboxes + a lamp that follows the cursor.
+   Every glossy surface on the page reflects this, so there is no cubemap to load. */
+const GLSL_STUDIO = `
+uniform vec3 u_light;      // cursor lamp, world space
+uniform vec3 u_lightCol;   // linear rgb * intensity
+uniform vec3 u_envLow;     // studio floor colour
+uniform vec3 u_envHigh;    // studio ceiling colour
+float softbox(vec3 d, vec3 c, vec2 size, float blur){
+  float z = dot(d, c);
+  if (z < .05) return 0.;
+  vec3 u = normalize(cross(vec3(0,1,0), c)), v = cross(c, u);
+  vec2 p = abs(vec2(dot(d,u), dot(d,v)) / z);
+  vec2 q = 1. - smoothstep(size - blur, size + blur, p);
+  return q.x * q.y;
+}
+float windowBox(vec3 d, float blur){                         // key light: a two-pane window, up and to the left
+  float b = .045 + blur;
+  return softbox(d, normalize(vec3(-.74, .60, .44)), vec2(.125, .24), b) + softbox(d, normalize(vec3(-.52, .72, .52)), vec2(.125, .24), b);
+}
+vec3 studioEnv(vec3 d, vec3 pos, float blur){
+  vec3 c = mix(u_envLow, u_envHigh, smoothstep(-.7, .9, d.y));
+  c += vec3(1., .985, .96) * 6. * windowBox(d, blur) / (1. + blur * 2.);
+  c += vec3(.80, .88, 1.) * 1.7 * softbox(d, normalize(vec3(.93, .10, .32)), vec2(.06, .80), .03 + blur) / (1. + blur * 2.);
+  c += vec3(1., .92, .82) * .9 * softbox(d, normalize(vec3(.10, -.94, .34)), vec2(.65, .16), .14 + blur);
+  float s = max(dot(d, normalize(u_light - pos)), 0.);
+  float tight = mix(900., 24., clamp(blur * 2.5, 0., 1.));
+  c += u_lightCol * (pow(s, tight) * mix(5., .8, clamp(blur * 2.5, 0., 1.)) + pow(s, 14.) * .16);
+  return c;
+}
+float schlick(float ndv, float f0){ return f0 + (1. - f0) * pow(1. - ndv, 5.); }
+`;
+
+/* Real two-interface refraction through a sphere-ish body, landing in a screen-space buffer. */
+const GLSL_REFRACT = `
+uniform mat4 u_viewProj;
+vec2 refractUV(vec3 P, vec3 V, vec3 N, float radius, float ior, float depth){
+  vec3 r = refract(V, N, 1. / ior);
+  vec3 Q = P + r * max(-dot(N, r), 0.) * 2. * radius;   // where the ray leaves the body
+  vec3 n2 = normalize(Q - (P - N * radius));
+  vec3 r2 = refract(r, -n2, ior);
+  if (dot(r2, r2) < .01) r2 = r;                         // total internal reflection
+  r2.z = min(r2.z, -.25);
+  vec4 c = u_viewProj * vec4(Q + r2 * depth, 1.);
+  return c.xy / c.w * .5 + .5;
+}
+/* refract once, then slide red and blue along the bend: same look as three refractions */
+vec3 refracted(sampler2D behind, vec3 P, vec3 V, vec3 N, float radius, float ior, float depth, float dispersion, float lod){
+  vec4 c = u_viewProj * vec4(P, 1.);
+  vec2 straight = c.xy / c.w * .5 + .5, bent = refractUV(P, V, N, radius, ior, depth);
+  vec2 split = (bent - straight) * min(dispersion * ior / max(ior - 1., .02), .6);
+  return vec3(textureLod(behind, bent - split, lod).r, textureLod(behind, bent, lod).g, textureLod(behind, bent + split, lod).b);
+}
+`;
+
+const FULLSCREEN_VS = `
+varying vec2 vUv;
+void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }
+`;
+
+/* ---------------- GLSL: the blob (honey ball + noise lab) ---------------- */
+const BLOB_VS = `
+varying vec3 vWorldPos;
+varying vec3 vWorldN;
+varying float vHeight;
+
+uniform float u_time;
+uniform float u_speed1;
+uniform float u_freq1;
+uniform float u_amp1;
+uniform vec3  u_hit;         // object-space direction under the cursor
+uniform float u_press;       // + = finger pushes in, - = surface reaches out to the cursor
+uniform float u_touchSize;   // radius of the contact patch (chord length on a unit sphere)
+uniform vec3  u_smear;        // object-space smear, follows cursor velocity
+uniform vec4  u_stretch;     // xyz axis, w amount (volume-preserving squash & stretch)
+uniform float u_excite;      // extra fine noise under the cursor
+uniform vec4  u_ripples[8];  // xyz origin direction, w age in seconds (< 0 = free slot)
+uniform float u_rippleAmp[8];
+#ifdef STRETCH
+uniform vec4  u_grabA[3];    // xyz grabbed spot (unit direction), w 1 = in use; several so a new grab can start while the last one still wobbles
+uniform vec3  u_grabP[3];    // how far the grabbed point has been pulled
+uniform vec3  u_grabB[3];    // the rest of the body, following late
+uniform float u_grabSize;    // how much skin comes along (chord length on a unit sphere)
+uniform float u_wrinkle;
+#endif
+float g_height;              // noise height of the last distorted() call, before stretching
+${GLSL_NOISE4}
+
+vec3 orthogonal(vec3 v){
+  return normalize(abs(v.x) > abs(v.z) ? vec3(-v.y, v.x, 0.) : vec3(0., -v.z, v.y));
+}
+
+vec3 distorted(vec3 p){
+  vec3 d = normalize(p);
+  float t = u_time * .0001 * u_speed1;
+  float n = snoise(vec4(p * u_freq1, t)) * .05 * u_amp1;
+
+  // contact patch: a dent with a raised collar, like a finger in something thick
+  float c = length(d - u_hit), s = u_touchSize;
+  float patch_ = exp(-c * c / (s * s));
+  float collar = exp(-pow((c - s * 1.7) / (s * .7), 2.));
+  n += u_press > 0. ? u_press * (-.20 * patch_ + .055 * collar) : -u_press * .20 * patch_;
+  if (u_excite > .001) n += u_excite * patch_ * snoise(vec4(p * u_freq1 * 2.6, t * 3. + 9.)) * .05;
+
+  // ripples travel over the surface and die out
+  for (int i = 0; i < 8; i++) {
+    float age = u_ripples[i].w;
+    if (age < 0.) continue;
+    float x = length(d - u_ripples[i].xyz) - age * 1.15;
+    n += u_rippleAmp[i] * .055 * sin(x * 15.) * exp(-x * x * 16.) * exp(-age * 1.5) * smoothstep(0., .12, age);
+  }
+
+  vec3 q = p * (1. + n) + u_smear * patch_;
+  g_height = n;
+#ifdef STRETCH
+  for (int i = 0; i < 3; i++) {
+    if (u_grabA[i].w < .5) continue;
+    vec3 a = u_grabA[i].xyz, P = u_grabP[i], B = u_grabB[i];
+    P -= a * min(dot(P, a) + .25, 0.) * .65;                 // recoil may dimple the surface, not punch a crater
+    float g = length(d - a), len = length(P), tension = len / (length(p) + len * .5);
+    // skin runs in a taut cone to the grabbed point; a longer pull recruits more of it
+    float k = 1. - (sqrt(g * g + .0035) - .0592) / min(u_grabSize * (1. + .55 * tension), 1.95);
+    k = pow(max(k, 0.), 1.9 + .5 * tension);
+    float body = exp(-g * g * .55) - .12;                    // far side gives way the other way
+    q += B * body + (P - B * .88) * k;
+    // folds fan out from the grabbed point, deepest on the side being dragged taut
+    vec3 e = d - a * dot(d, a); float el = length(e);
+    if (tension > .02 && el > .02) {
+      e /= el;
+      float trail = 1. - .75 * smoothstep(-.7, .6, dot(e, P / len));
+      float zone = smoothstep(.10, .55, g) * (1. - smoothstep(1.05, 1.8, g));
+      float f = snoise(vec4(e * 3.1 + a * 5., g * .6));
+      float fold = 1.1 - 2.2 * sqrt(f * f + .03);              // rounded ridges
+      q += p * fold * zone * trail * tension * u_wrinkle * .042;
+    }
+    g_height += tension * k * .07;
+  }
+#endif
+  float along = dot(q, u_stretch.xyz), k = u_stretch.w;
+  return q * (1. - k * .5) + u_stretch.xyz * along * k * 1.5;
+}
+
+void main(){
+  vec3 n = normalize(position);
+  vec3 p = distorted(position);
+  vHeight = g_height;
+  vec3 t1 = orthogonal(n), t2 = normalize(cross(n, t1));
+  const float e = .02;
+  vec3 a = distorted(position + t1 * e), b = distorted(position + t2 * e);
+  vWorldN = mat3(modelMatrix) * normalize(cross(a - p, b - p));
+  vec4 w = modelMatrix * vec4(p, 1.);
+  vWorldPos = w.xyz;
+  gl_Position = projectionMatrix * viewMatrix * w;
+}
+`;
+
+const HONEY_FS = `
+varying vec3 vWorldPos;
+varying vec3 vWorldN;
+varying float vHeight;
+uniform sampler2D u_behind;     // backdrop + bubbles, mip-mapped (mips = blur levels)
+uniform vec3  u_center;
+uniform float u_radius;
+uniform float u_trans;          // 0..1 palette swap progress, wobbles the ior
+uniform float u_ior;
+uniform float u_blur;
+uniform float u_dispersion;
+uniform float u_density;        // how much honey the light has to cross
+uniform float u_glow;           // light carried inside the body
+uniform float u_gloss;
+uniform float u_rim;
+uniform float u_tintInt;
+uniform float u_lightfac;
+uniform vec3  u_targColor;
+uniform vec3  u_refColor;
+uniform vec3  u_palMid;
+uniform vec3  u_palLight;
+uniform vec3  u_palHi;
+${GLSL_STUDIO}
+${GLSL_REFRACT}
+
+void main(){
+  vec3 N = normalize(vWorldN), V = normalize(vWorldPos - cameraPosition);
+  float ndv = clamp(dot(N, -V), 0., 1.);
+  float ior = u_ior + (1. - cos(u_trans * 6.2831853)) * .1;
+  float lod = u_blur * 10.;
+
+  // body: refracted scene, split per channel for dispersion
+  vec3 body = refracted(u_behind, vWorldPos, V, N, u_radius, ior, 5., u_dispersion, lod);
+
+  // Beer-Lambert absorption: thick middle goes deep amber, thin edges stay bright
+  float thick = clamp(ndv * (1. + vHeight * 2.), 0., 1.3);
+  vec3 sigma = 1.02 - pow(u_palLight / max(max(u_palLight.r, u_palLight.g), max(u_palLight.b, .001)), vec3(.42));
+  body *= exp(-sigma * thick * u_density * 2.3) * mix(1., .62, thick * min(u_density, 1.5) * .6);
+  body = mix(body, u_targColor * (.35 + dot(body, vec3(.6))), u_tintInt);
+
+  // lamp light entering near the cursor and pooling on the far side of the body
+  vec3 Lc = normalize(u_light - u_center), L = normalize(u_light - vWorldPos);
+  float facing = max(dot(N, L), 0.);
+  float pool = pow(max(dot(N, normalize(vec3(-Lc.xy * 1.25, .55))), 0.), 6.);
+  float skin = pow(1. - ndv, 1.6) * (.35 + .65 * facing);
+  body += u_glow * u_lightCol * (u_palLight * pool * .62 + u_palLight * skin * .20 + u_palMid * pow(facing, 5.) * .10);
+
+  // coat
+  float rough = (1. - u_gloss) * .5;
+  vec3 R = reflect(V, N);
+  float F = schlick(ndv, .045);
+  vec3 refl = studioEnv(R, vWorldPos, rough);
+  vec3 col = body * (1. - F) + refl * F * 2.6;
+  float rim = pow(1. - ndv, 3.);
+  vec3 rimCol = u_refColor * mix(u_palLight, vec3(1.), .45) * (.45 + .75 * smoothstep(-.5, .8, N.y + N.x * .3));
+  col = mix(col, rimCol, clamp(rim * u_rim, 0., 1.));
+
+  gl_FragColor = vec4(min(col * u_lightfac, 14.), .4 + .6 * ndv);   // alpha = surface id for the outline styles
+}
+`;
+
+const NOISE_FS = `
+varying vec3 vWorldPos;
+varying vec3 vWorldN;
+varying float vHeight;
+uniform vec3  u_baseColor;     // valleys
+uniform vec3  u_refColor;      // crests + rim
+uniform float u_metal;
+uniform float u_gloss;
+uniform float u_rim;
+uniform float u_contour;
+uniform float u_amp1;
+${GLSL_STUDIO}
+void main(){
+  vec3 N = normalize(vWorldN), V = normalize(vWorldPos - cameraPosition);
+  float ndv = clamp(dot(N, -V), 0., 1.);
+  float h = vHeight / (.05 * max(u_amp1, .6));              // -1 valley .. +1 crest
+  float crest = smoothstep(-.35, .95, h);
+  vec3 base = mix(u_baseColor, u_refColor, crest * crest);
+  float cavity = mix(.35, 1., smoothstep(-.9, .25, h));
+
+  vec3 L = normalize(u_light - vWorldPos);
+  float rough = (1. - u_gloss) * .5;
+  vec3 refl = studioEnv(reflect(V, N), vWorldPos, rough);
+  vec3 F0 = mix(vec3(.04), mix(vec3(.42), base * 2.2, .7), u_metal);
+  vec3 F = F0 + (1. - F0) * pow(1. - ndv, 5.);
+  float wrap = max(dot(N, L) * .75 + .25, 0.);
+  vec3 col = base * (1. - u_metal * .55) * (.12 + wrap * u_lightCol * .95) + refl * F * cavity;
+  col += u_refColor * pow(1. - ndv, 3.) * u_rim * (.35 + .65 * smoothstep(-.6, .8, N.y));
+
+  if (u_contour > .001) {                                    // topographic lines of the displacement field
+    float f = vHeight * 44.;
+    float w = fwidth(f);
+    float line = 1. - smoothstep(0., 1.4, abs(fract(f - .5) - .5) / max(w, 1e-4));
+    col += u_refColor * line * u_contour * (1. - smoothstep(.35, .8, w)) * (.4 + crest);
+  }
+  gl_FragColor = vec4(min(col, 14.), .4 + .6 * ndv);
+}
+`;
+
+/* ---------------- GLSL: backdrops ---------------- */
+const FIELD_FS = `
+// slow-moving liquid gradient built from a five-colour palette; ripples bend it
+varying vec2 vUv;
+uniform vec3 u_palDeep, u_palMid, u_palLight, u_palHi, u_palLow;
+uniform float u_time, u_aspect, u_flow, u_rippleAmt;
+uniform sampler2D u_waterTex;
+uniform vec2 u_ptr;
+uniform float u_ptrGlow;
+${GLSL_COMMON}
+void main(){
+  vec2 g = vec2(0.);
+  if (u_rippleAmt > 0.) {
+    vec2 e = 1. / vec2(textureSize(u_waterTex, 0));
+    g = vec2(texture2D(u_waterTex, vUv + vec2(e.x,0.)).r - texture2D(u_waterTex, vUv - vec2(e.x,0.)).r,
+             texture2D(u_waterTex, vUv + vec2(0.,e.y)).r - texture2D(u_waterTex, vUv - vec2(0.,e.y)).r) * u_rippleAmt;
+  }
+  vec2 uv = vUv - g * .22;
+  vec2 p = (uv - .5) * vec2(u_aspect, 1.) * 1.7;
+  float t = u_time * .00006 * u_flow;
+  vec2 q = vec2(fbm(p * .9 + vec2(t, 0.)), fbm(p * .9 + vec2(5.2, 1.3 - t)));
+  float f = fbm(p * .8 + q * 1.7 + vec2(t * .7, 2.));
+  float s = clamp((uv.x * .55 + uv.y * .75) * .62 - .02 + (f - .47) * 1.25, 0., 1.);
+  float strand = pow(1. - abs(2. * fbm(p * 1.5 + q * 2.6 - t) - .94), 7.);
+  vec3 c = mix(u_palDeep, u_palMid, smoothstep(0., .5, s));
+  c = mix(c, u_palLight, smoothstep(.45, 1., s));
+  c = mix(c, u_palLow, smoothstep(.52, .78, q.y) * .65);
+  c = mix(c, u_palHi, pow(smoothstep(.54, .90, q.x + (f - .5) * .5), 2.) * .6);
+  c += u_palLight * strand * .16 * (.25 + s);
+  vec2 d = (vUv - u_ptr) * vec2(u_aspect, 1.);
+  c += u_palLight * exp(-dot(d,d) * 9.) * u_ptrGlow * .22;
+  float glint = dot(normalize(vec3(-g * 5., 1.)), normalize(vec3(d * -1.6, .9))) - dot(vec3(0,0,1), normalize(vec3(d * -1.6, .9)));
+  c += (u_palHi * .7 + .15) * clamp(glint, 0., 1.) * 1.6;
+  c *= 1. - clamp(-glint, 0., 1.) * .55;
+  gl_FragColor = vec4(c, 0.);
+}
+`;
+
+const COPY_FS = `
+varying vec2 vUv;
+uniform sampler2D u_tex;
+void main(){ gl_FragColor = vec4(textureLod(u_tex, vUv, 0.).rgb, 0.); }
+`;
+
+const HALO_FS = `
+varying vec2 vUv;
+uniform vec3 u_bgColor, u_halo;
+uniform float u_haloAmt, u_aspect;
+uniform vec2 u_ptr;
+uniform vec2 u_centerUv;
+void main(){
+  vec2 a = vec2(u_aspect, 1.);
+  vec2 d = (vUv - mix(u_centerUv, u_ptr, .22)) * a, e = (vUv - u_ptr) * a;
+  float h = exp(-dot(d,d) * 4.2) * .20 + exp(-dot(e,e) * 9.) * .05;
+  gl_FragColor = vec4(u_bgColor + u_halo * h * u_haloAmt, 0.);
+}
+`;
+
+/* 2-channel wave equation: r = height, g = velocity. The cursor and popped bubbles push on it. */
+const RIPPLE_FS = `
+varying vec2 vUv;
+uniform sampler2D u_prev;
+uniform float u_aspect, u_damp;
+uniform vec4 u_seg;        // previous xy, current xy of the cursor (uv)
+uniform float u_segAmt;
+uniform vec4 u_drops[4];   // xy uv, z radius, w strength
+void main(){
+  vec2 e = 1. / vec2(textureSize(u_prev, 0));
+  vec2 c = texture2D(u_prev, vUv).rg;
+  float avg = .25 * (texture2D(u_prev, vUv + vec2(e.x,0.)).r + texture2D(u_prev, vUv - vec2(e.x,0.)).r
+                   + texture2D(u_prev, vUv + vec2(0.,e.y)).r + texture2D(u_prev, vUv - vec2(0.,e.y)).r);
+  float v = (c.g + (avg - c.r) * 1.25) * u_damp;
+  float h = (c.r + v) * .998;
+  vec2 a = vec2(u_aspect, 1.), pa = (vUv - u_seg.xy) * a, ba = (u_seg.zw - u_seg.xy) * a;
+  float d = length(pa - ba * clamp(dot(pa, ba) / max(dot(ba, ba), 1e-6), 0., 1.));
+  h -= u_segAmt * exp(-d * d * 900.);
+  for (int i = 0; i < 4; i++) {
+    float r = length((vUv - u_drops[i].xy) * a) / max(u_drops[i].z, .001);
+    h += u_drops[i].w * exp(-r * r);
+  }
+  gl_FragColor = vec4(clamp(h, -2., 2.), clamp(v, -2., 2.), 0., 1.);
+}
+`;
+
+/* ---------------- GLSL: bubbles (instanced) ---------------- */
+const BUBBLE_VS = `
+attribute vec4 a_info;    // x seed, y pop 0..1, z world radius, w unused
+attribute vec4 a_axis;    // xyz wobble axis, w signed wobble
+varying vec3 vWorldPos;
+varying vec3 vWorldN;
+varying vec3 vObj;
+varying vec4 vInfo;
+uniform float u_time, u_speed1, u_freq1, u_amp1;
+${GLSL_NOISE4}
+vec3 orthogonal(vec3 v){
+  return normalize(abs(v.x) > abs(v.z) ? vec3(-v.y, v.x, 0.) : vec3(0., -v.z, v.y));
+}
+vec3 distorted(vec3 p){
+  vec3 d = normalize(p);
+  float n = snoise(vec4(p * u_freq1 + a_info.x * 31., u_time * .0001 * u_speed1 + a_info.x * 7.)) * .05 * u_amp1;
+  float m = dot(d, a_axis.xyz);
+  n += a_axis.w * (1.5 * m * m - .5);                       // sphere's first ringing mode
+  n += a_info.y * .16;
+  return (instanceMatrix * vec4(p * (1. + n), 1.)).xyz;
+}
+void main(){
+  vec3 n = normalize(position), p = distorted(position);
+  vec3 t1 = orthogonal(n), t2 = normalize(cross(n, t1));
+  const float e = .03;
+  vWorldN = normalize(cross(distorted(position + t1 * e) - p, distorted(position + t2 * e) - p));
+  vWorldPos = p; vObj = n; vInfo = a_info;
+  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
+}
+`;
+
+const BUBBLE_FS = `
+varying vec3 vWorldPos;
+varying vec3 vWorldN;
+varying vec3 vObj;
+varying vec4 vInfo;
+uniform sampler2D u_behind;
+uniform float u_time, u_ior, u_blur, u_film, u_rim, u_dispersion;
+uniform vec3 u_refColor, u_palLight;
+${GLSL_COMMON}
+${GLSL_STUDIO}
+${GLSL_REFRACT}
+void main(){
+  // popping: the film tears open along a noise front with a bright wet edge
+  float tear = 0.;
+  if (vInfo.y > 0.) {
+    float n = vnoise(vObj.xy * 3.5 + vInfo.x * 50.) * .6 + vnoise(vObj.yz * 8. + vInfo.x * 20.) * .4;
+    float k = n - vInfo.y * 1.15 + .08;
+    if (k < 0.) discard;
+    tear = 1. - smoothstep(0., .16, k);
+  }
+  vec3 N = normalize(vWorldN), V = normalize(vWorldPos - cameraPosition);
+  float ndv = clamp(dot(N, -V), 0., 1.), R0 = vInfo.z;
+  float lod = u_blur * 9.;
+  vec3 col = refracted(u_behind, vWorldPos, V, N, R0, u_ior, 3., u_dispersion, lod);
+  col *= mix(.80, 1.06, smoothstep(0., .75, ndv));           // slightly darker shell gives volume
+
+  // thin-film interference: thickness drains downward and swirls
+  float swirl = vnoise(vObj.xy * 1.6 + vec2(vInfo.x * 40., u_time * .00012)) * .65 + vnoise(vObj.xy * 3.7 + vInfo.x * 9.) * .35 - .5;
+  float thick = 1.25 + vObj.y * -.55 + swirl * 1.5;
+  float cosT = sqrt(1. - (1. - ndv * ndv) / 1.77);
+  vec3 film = .5 + .5 * cos(2. * PI * (thick * 2.66 * cosT / vec3(.65, .54, .45) + .5));
+  float F = schlick(ndv, .035);
+
+  vec3 R = reflect(V, N);
+  vec3 front = studioEnv(R, vWorldPos, .0);
+  vec3 back = vec3(6.) * windowBox(vec3(-R.xy, R.z), .05);   // far wall mirrors the studio upside-down
+  vec3 tint = mix(vec3(1.), film * 1.7, u_film);
+  col += front * tint * (F * 1.3 + .10) + back * tint * .055;
+  col += film * u_film * pow(1. - ndv, 1.7) * (.12 + .5 * u_palLight);
+  col = mix(col, u_refColor, clamp(pow(1. - ndv, 3.4) * u_rim, 0., 1.) * (.45 + .55 * smoothstep(-.8, .7, N.y)));
+
+  // lamp caustic: focused spot opposite the cursor light
+  vec3 L = normalize(u_light - vWorldPos);
+  col += u_palLight * u_lightCol * pow(max(dot(N, normalize(vec3(-L.xy, .5))), 0.), 16.) * .40;
+  col += (u_refColor + film * .5) * tear * 1.8;
+  gl_FragColor = vec4(min(col, 14.), .4 + .6 * ndv);
+}
+`;
+
+const DROPLET_VS = `
+attribute vec2 a_life;     // x 0..1 remaining, y world size
+varying float vLife;
+uniform float u_pxPerUnit;
+void main(){
+  vLife = a_life.x;
+  vec4 mv = modelViewMatrix * vec4(position, 1.);
+  gl_Position = projectionMatrix * mv;
+  gl_PointSize = a_life.x > 0. ? max(a_life.y * u_pxPerUnit / -mv.z * (.4 + .6 * a_life.x), 1.5) : 0.;
+}
+`;
+const DROPLET_FS = `
+varying float vLife;
+uniform vec3 u_refColor;
+void main(){
+  vec2 p = gl_PointCoord * 2. - 1.;
+  float r = dot(p, p);
+  if (r > 1. || vLife <= 0.) discard;
+  float rim = smoothstep(.35, 1., r), glint = exp(-dot(p - vec2(-.35, -.4), p - vec2(-.35, -.4)) * 14.);
+  gl_FragColor = vec4(u_refColor * (rim * .7 + glint * 3. + .08) * smoothstep(0., .35, vLife), (1. - smoothstep(.8, 1., r)) * (.25 + rim * .6 + glint));
+}
+`;
+
+/* ---------------- GLSL: parallax blocks + wall ---------------- */
+const BLOCK_VS = `
+#define COUNT 35
+varying vec3 vWorldPos;
+varying vec3 vWorldN;
+varying vec3 vInfo;
+varying vec3 vShade;           // x ambient occlusion, y lamp shadow, z colour bleed from the centre block
+uniform vec4 u_occ[COUNT];     // every block as a sphere: xyz centre, w radius
+uniform vec3 u_light;
+uniform float u_shadow, u_ao;
+#ifdef USE_INSTANCING
+attribute vec3 a_info;         // x accent 0/1, y hover 0..1, z own index
+#endif
+void main(){
+#ifdef USE_INSTANCING
+  vInfo = a_info;
+  vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.);
+  vWorldN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);
+#else
+  vInfo = vec3(0., 0., -1.);
+  vec4 w = modelMatrix * vec4(position, 1.);
+  vWorldN = normalize(mat3(modelMatrix) * normal);
+#endif
+  vWorldPos = w.xyz;
+  // soft enough to be worked out per vertex, which is far cheaper than per pixel
+  vec3 toL = u_light - w.xyz; float dist = length(toL); vec3 L = toL / dist;
+  vShade = vec3(1., 1., 0.);
+  for (int i = 0; i < COUNT; i++) {
+    if (abs(float(i) - vInfo.z) < .5) continue;
+    vec3 d = u_occ[i].xyz - w.xyz;
+    float r = u_occ[i].w, l2 = dot(d, d), t = dot(d, L);
+    float nd = max(dot(vWorldN, d), 0.) / sqrt(l2) * min(r * r / l2, 1.);
+    vShade.x *= 1. - nd * u_ao;
+    if (i == 17) vShade.z = nd * 1.1;
+    if (t > 0. && t < dist) vShade.y *= mix(1., smoothstep(r * .80 - t * .03, r * 1.12 + t * .10, length(d - L * t)), u_shadow);
+  }
+  gl_Position = projectionMatrix * viewMatrix * w;
+}
+`;
+const BLOCK_FS = `
+varying vec3 vWorldPos;
+varying vec3 vWorldN;
+varying vec3 vInfo;
+varying vec3 vShade;
+uniform vec3 u_baseColor, u_accent, u_bgColor;
+uniform float u_gloss, u_hoverGlow;
+${GLSL_STUDIO}
+void main(){
+  bool wall = vInfo.z < 0.;
+  vec3 N = normalize(vWorldN), V = normalize(vWorldPos - cameraPosition);
+  float ndv = clamp(dot(N, -V), 0., 1.);
+  vec3 toL = u_light - vWorldPos; float dist = length(toL); vec3 L = toL / dist;
+  float ao = vShade.x, sh = vShade.y; vec3 bounce = u_accent * vShade.z;
+
+  vec3 albedo = wall ? u_bgColor * 4. + .006 : mix(u_baseColor, u_accent, vInfo.x);
+  float gloss = wall ? .25 : u_gloss, rough = (1. - gloss) * .5;
+  float att = wall ? 75. / (45. + dist * dist * .55) : 34. / (13. + dist * dist);
+  float diff = max(dot(N, L), 0.) * att * sh;
+  vec3 col = albedo * (u_lightCol * diff * 1.5 + mix(u_envLow, u_envHigh, N.y * .5 + .5) * 1.6 * ao + bounce);
+  vec3 H = normalize(L - V);
+  float sp = pow(max(dot(N, H), 0.), mix(12., 420., gloss * gloss));
+  float F = schlick(ndv, .045);
+  col += u_lightCol * sp * sh * att * mix(.05, 1.2, gloss) * (wall ? .15 : 1.);
+  if (!wall) {
+    col += studioEnv(reflect(V, N), vWorldPos, rough) * F * mix(.5, 1.6, gloss) * ao;
+    col += mix(u_accent, albedo, vInfo.x) * vInfo.y * u_hoverGlow * (vInfo.x > .5 ? .22 : .05 + .75 * pow(1. - ndv, 2.5));
+  }
+  float fog = wall ? 0. : smoothstep(-1., -6.5, vWorldPos.z) * .55;
+  col = mix(col, u_bgColor, fog);
+  gl_FragColor = vec4(min(col, 14.), wall ? 0. : .4 + .6 * ndv);
+}
+`;
+
+/* ---------------- GLSL: finishing ---------------- */
+const BRIGHT_FS = `
+varying vec2 vUv;
+uniform sampler2D u_tex;
+void main(){
+  vec2 e = .75 / vec2(textureSize(u_tex, 0)) * 2.;
+  vec3 c = vec3(0.);
+  for (int i = 0; i < 4; i++) {
+    vec3 s = min(texture2D(u_tex, vUv + e * vec2(i < 2 ? -1. : 1., i == 0 || i == 2 ? -1. : 1.)).rgb, 8.);
+    c += s / (1. + max(s.r, max(s.g, s.b)) * .25);             // tame fireflies
+  }
+  c *= .25;
+  float b = max(c.r, max(c.g, c.b));
+  gl_FragColor = vec4(c * smoothstep(.55, 1.3, b), 1.);
+}
+`;
+
+const GLOW_FS = `
+// adds up the mip chain of the bright pass into one smooth glow
+varying vec2 vUv;
+uniform sampler2D u_tex;
+vec4 cubic(float v){ vec4 n = vec4(1.,2.,3.,4.) - v, s = n*n*n; float x = s.x, y = s.y - 4.*s.x, z = s.z - 4.*s.y + 6.*s.x; return vec4(x, y, z, 6. - x - y - z) / 6.; }
+vec3 bicubic(sampler2D t, vec2 uv, float lod){                  // smooth upsample of small mips
+  vec2 size = vec2(textureSize(t, int(lod))), p = uv * size - .5, f = fract(p); p -= f;
+  vec4 x = cubic(f.x), y = cubic(f.y), c = p.xxyy + vec2(-.5, 1.5).xyxy, s = vec4(x.xz + x.yw, y.xz + y.yw);
+  vec4 o = (c + vec4(x.yw, y.yw) / s) / size.xxyy;
+  float sx = s.x / (s.x + s.y), sy = s.z / (s.z + s.w);
+  return mix(mix(textureLod(t, o.yw, lod).rgb, textureLod(t, o.xw, lod).rgb, sx),
+             mix(textureLod(t, o.yz, lod).rgb, textureLod(t, o.xz, lod).rgb, sx), sy);
+}
+void main(){
+  gl_FragColor = vec4(textureLod(u_tex, vUv, 0.).rgb * .30 + textureLod(u_tex, vUv, 1.).rgb * .26 + bicubic(u_tex, vUv, 2.) * .22
+    + bicubic(u_tex, vUv, 3.) * .20 + bicubic(u_tex, vUv, 4.) * .18 + bicubic(u_tex, vUv, 5.) * .14, 1.);
+}
+`;
+
+const POST_FS = `
+// bloom, tone curve, grain, and the drawn looks (toon / halftone / etch / hatch)
+varying vec2 vUv;
+uniform sampler2D u_scene, u_bloomTex;
+uniform vec2 u_res;             // drawing-buffer pixels
+uniform float u_dpr, u_time, u_exposure, u_bloom, u_vignette, u_grain, u_aberration;
+uniform int u_style;            // 0 natural, 1 toon, 2 halftone, 3 etch, 4 hatch
+uniform float u_styleScale;
+uniform vec3 u_ink, u_paper;    // sRGB
+${GLSL_COMMON}
+vec3 tone(vec3 c){                                              // keeps authored colours, rolls off highlights
+  float p = max(c.r, max(c.g, c.b)); const float s = .72;
+  if (p < s) return c;
+  float np = 1. - (1. - s) * (1. - s) / (p + 1. - 2. * s);
+  return mix(vec3(np), c * np / p, 1. / (.18 * (p - np) + 1.));
+}
+vec3 toSRGB(vec3 c){ return mix(c * 12.92, 1.055 * pow(max(c, 1e-5), vec3(1./2.4)) - .055, step(.0031308, c)); }
+float luma(vec3 c){ return dot(c, vec3(.299, .587, .114)); }
+vec3 look(vec2 uv){ return toSRGB(tone(texture2D(u_scene, uv).rgb * u_exposure)); }
+vec2 tap(vec2 uv){ vec4 s = texture2D(u_scene, uv); return vec2(luma(toSRGB(tone(s.rgb * u_exposure))), s.a); }
+float edges(vec2 uv, float w){                                  // Sobel over brightness and over the surface id in alpha
+  vec2 e = w * u_dpr / u_res;
+  vec2 a = tap(uv + e*vec2(-1,-1)), b = tap(uv + e*vec2(0,-1)), c = tap(uv + e*vec2(1,-1)), d = tap(uv + e*vec2(-1,0)),
+       f = tap(uv + e*vec2(1,0)), g = tap(uv + e*vec2(-1,1)), h = tap(uv + e*vec2(0,1)), i = tap(uv + e*vec2(1,1));
+  vec2 gx = c + 2.*f + i - a - 2.*d - g, gy = g + 2.*h + i - a - 2.*b - c, m = sqrt(gx*gx + gy*gy);
+  return max(smoothstep(.35, 1.1, m.x), smoothstep(.45, 1.2, m.y));
+}
+float stroke(vec2 p, float ang, float gap, float dark, float seed){
+  float c = cos(ang), s = sin(ang); p = mat2(c, -s, s, c) * p;
+  p.y += (vnoise(p * vec2(.012, .03) + seed) - .5) * gap * 1.6;
+  float row = floor(p.y / gap), y = abs(fract(p.y / gap) - .5) * gap;
+  float press = .55 + .6 * vnoise(vec2(p.x * .03 + row * 7.1, row + seed));
+  return (1. - smoothstep(0., 1., y - dark * gap * .26 * press)) * smoothstep(0., .25, dark) * press;
+}
+void main(){
+  vec2 fc = vUv * u_res / u_dpr;                                // css pixels
+  vec2 c = vUv - .5;
+  vec3 col;
+  if (u_style == 0) {
+    vec2 ca = c * dot(c, c) * u_aberration * .03;
+    col = vec3(texture2D(u_scene, vUv + ca).r, texture2D(u_scene, vUv).g, texture2D(u_scene, vUv - ca).b);
+    vec3 bl = texture2D(u_bloomTex, vUv).rgb;                   // glow, already combined at 1/4 size
+    col = (col + bl * u_bloom) * u_exposure;
+    col *= 1. - u_vignette * smoothstep(.15, .85, length(c * vec2(1., .9)) );
+    col = toSRGB(tone(col));
+  } else if (u_style == 1) {                                    // toon: soft-edged bands + ink outline
+    vec3 s = look(vUv); float l = max(luma(s), .001), k = sqrt(l) * 4. / u_styleScale;
+    k = (floor(k) + smoothstep(.44, .56, fract(k))) * u_styleScale / 4.;
+    vec3 hue = mix(vec3(luma(s / l)), s / l, 1.25);
+    col = mix(clamp(hue * k * k * 1.08, 0., 1.), u_ink, edges(vUv, 1.4));
+  } else if (u_style == 2) {                                    // halftone: 20 degree grid, dot area follows brightness
+    float g = 8. * u_styleScale; mat2 m = mat2(.9397, -.3420, .3420, .9397);
+    vec2 q = m * fc, cell = (floor(q / g) + .5) * g;
+    vec3 s = look(cell * m * u_dpr / u_res);
+    float r = sqrt(clamp(luma(s) * 1.25, 0., 1.)) * g * .68;
+    vec3 ink = s / max(max(s.r, max(s.g, s.b)), .02);
+    col = mix(u_ink, mix(u_paper, ink, .8), (1. - smoothstep(r - .7, r + .7, length(q - cell))) * step(.6, r));
+  } else {
+    float grain = vnoise(fc * .9) * .6 + vnoise(fc * .28) * .4;
+    vec2 wob = (vec2(vnoise(fc * .035), vnoise(fc * .035 + 40.)) - .5) * 3.4 * u_dpr / u_res * (u_style == 3 ? 2. : 1.);
+    vec4 s = texture2D(u_scene, vUv + wob);
+    float dark = 1. - luma(toSRGB(tone(s.rgb * u_exposure)));
+    dark = s.a < .2 ? smoothstep(.35, 1.2, dark) * .13 : pow(dark, 1.25);
+    float ink = edges(vUv + wob, 1.2);
+    ink = max(ink, edges(vUv - wob * .8, 1.) * .6);
+    float gap = 6.5 * u_styleScale;
+    if (u_style == 3) {                                         // etch: fine parallel lines whose weight carries the tone
+      ink = max(ink, stroke(fc, .55, gap * .72, dark * 1.25, 3.));
+    } else {                                                    // hatch: pen layers added as it gets darker
+      ink = max(ink, stroke(fc, .72, gap, clamp(dark * 1.3, 0., .8), 1.) * .85);
+      ink = max(ink, stroke(fc, -.35, gap * 1.2, clamp((dark - .42) * 1.7, 0., .8), 9.) * .8);
+      ink = max(ink, stroke(fc, 1.75, gap * 1.35, clamp((dark - .70) * 2.6, 0., .9), 17.) * .8);
+    }
+    ink *= smoothstep(.12, .42, grain + .12);
+    col = mix(u_paper * (.965 + .05 * grain), u_ink, clamp(ink, 0., 1.));
+  }
+  col += (hash21(gl_FragCoord.xy + fract(u_time * .001) * 91.) - .5) * (u_grain * .12 + 1. / 255.);
+  gl_FragColor = vec4(col, 1.);
+}
+`;
+
+/* ---------------- small helpers ---------------- */
+const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const damp = (cur, target, rate, dt) => target + (cur - target) * Math.exp(-rate * dt);   // frame-rate independent
+const linear = hex => new THREE.Color(hex).convertSRGBToLinear();
+/* damped spring on {x,v}; sub-stepped so a slow frame can't blow it up */
+function spring(s, target, k, c, dt) {
+  const n = Math.max(1, Math.ceil(dt / 0.008)), h = dt / n;
+  for (let i = 0; i < n; i++) { s.v += ((target - s.x) * k - s.v * c) * h; s.x += s.v * h; }
+  return s.x;
+}
+/* icosphere with shared vertices (three's version repeats every vertex up to 6 times) */
+function icosphere(radius, detail) {
+  const src = new THREE.IcosahedronGeometry(radius, detail).attributes.position, seen = new Map(), pos = [], idx = [];
+  for (let i = 0; i < src.count; i++) {
+    const x = src.getX(i), y = src.getY(i), z = src.getZ(i);
+    const key = Math.round(x / radius * 1e4) + ',' + Math.round(y / radius * 1e4) + ',' + Math.round(z / radius * 1e4);
+    let id = seen.get(key);
+    if (id === undefined) { id = pos.length / 3; seen.set(key, id); pos.push(x, y, z); }
+    idx.push(id);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.userData.desc = `icosphere(radius ${radius}, detail ${detail}), indexed, position attribute only`;
+  return g;
+}
+function roundedBox(size, radius, seg) {
+  const g = new THREE.BoxGeometry(size, size, size, seg, seg, seg), p = g.attributes.position, n = g.attributes.normal;
+  const inner = size / 2 - radius, v = V3(), c = V3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i); c.set(clamp(v.x, -inner, inner), clamp(v.y, -inner, inner), clamp(v.z, -inner, inner));
+    v.sub(c).normalize(); n.setXYZ(i, v.x, v.y, v.z); v.multiplyScalar(radius).add(c); p.setXYZ(i, v.x, v.y, v.z);
+  }
+  g.userData.desc = `rounded box(size ${size}, corner radius ${radius}, ${seg} segments per side)`;
+  return g;
+}
+
+/* ---------------- parameter schema helpers ---------------- */
+const range = (key, label, min, max, step, def, extra) => ({ key, label, type: 'range', min, max, step, default: def, ...extra });
+const color = (key, label, def, extra) => ({ key, label, type: 'color', default: def, ...extra });
+const toggle = (key, label, def, extra) => ({ key, label, type: 'toggle', default: def, ...extra });
+const select = (key, label, options, def, extra) => ({ key, label, type: 'select', options, default: def, ...extra });
+
+const STYLES = ['natural', 'toon', 'halftone', 'etch', 'hatch'];
+const finish = (o = {}) => [
+  { section: 'finish' },
+  select('style', 'render style', STYLES, 'natural', { help: 'final look; the drawn styles use ink, paper and style scale' }),
+  range('styleScale', 'style scale', 0.4, 3, 0.01, 1, { uniform: 'u_styleScale' }),
+  color('ink', 'ink', o.ink || '#14121a', { help: 'drawn styles only' }),
+  color('paper', 'paper', o.paper || '#f3f1ec', { help: 'drawn styles only' }),
+  range('exposure', 'exposure', 0.2, 3, 0.01, o.exposure || 1, { uniform: 'u_exposure' }),
+  range('bloom', 'bloom', 0, 2, 0.01, o.bloom === undefined ? 0.6 : o.bloom, { uniform: 'u_bloom' }),
+  range('vignette', 'vignette', 0, 1, 0.01, o.vignette === undefined ? 0.35 : o.vignette, { uniform: 'u_vignette' }),
+  range('grain', 'film grain', 0, 1, 0.01, 0.15, { uniform: 'u_grain' }),
+  range('aberration', 'lens fringe', 0, 3, 0.01, 0.5, { uniform: 'u_aberration' }),
+];
+const PALETTES = [
+  { name: 'honey',  deep: '#1a1206', mid: '#8a5a12', light: '#e8a33d', hi: '#ffdf9e', low: '#5a2e00' },
+  { name: 'lagoon', deep: '#050b18', mid: '#123a5a', light: '#7fd4ff', hi: '#bfeaff', low: '#02121f' },
+  { name: 'orchid', deep: '#170519', mid: '#5a1258', light: '#ff7fd0', hi: '#ffc4ec', low: '#2b0030' },
+  { name: 'moss',   deep: '#0a1408', mid: '#2e5a12', light: '#c4ff7f', hi: '#eaffc4', low: '#03230a' },
+];
+const PAL_KEYS = ['palDeep', 'palMid', 'palLight', 'palHi', 'palLow'];
+const paletteSchema = i => [
+  { section: 'palette' },
+  color('palDeep', 'deep', PALETTES[i].deep), color('palMid', 'mid', PALETTES[i].mid), color('palLight', 'light', PALETTES[i].light),
+  color('palHi', 'highlight', PALETTES[i].hi), color('palLow', 'shadow', PALETTES[i].low),
+];
+
+/* ================================================================
+   POINTER — one per scene. Tracks mouse / pen / touch in NDC with
+   smoothing, velocity and an eased 0..1 "active" weight, so effects
+   fade in and out instead of snapping at the section edge.
+================================================================ */
+class Pointer {
+  constructor(scene) {
+    this.scene = scene;
+    this.raw = { x: 0, y: 0 }; this.pos = { x: 0, y: 0 }; this.vel = { x: 0, y: 0 };
+    this.client = null; this.inside = false; this.down = false; this.active = 0; this.held = 0;
+    const on = (type, fn) => { window.addEventListener(type, fn, { passive: false }); this.off.push(() => window.removeEventListener(type, fn)); };
+    this.off = [];
+    on('pointermove', e => { this.client = [e.clientX, e.clientY]; this.blocked = !!(e.target.closest && e.target.closest('[data-no-pointer]')); });
+    on('pointerdown', e => {
+      if (e.button || !e.target.closest || e.target.closest('button,a,input,select,label,[data-no-pointer]')) return;
+      const fresh = !this.inside;
+      this.client = [e.clientX, e.clientY]; this.blocked = false; this.locate();
+      if (!this.inside) return;
+      if (fresh || e.pointerType === 'touch') { Object.assign(this.pos, this.raw); this.vel.x = this.vel.y = 0; }
+      this.down = true; this.held = 0;
+      if (e.pointerType === 'mouse') e.preventDefault();            // no text selection while dragging
+      scene.onDown && scene.onDown(this.ray(this.raw));   // exact spot, not the smoothed one
+    });
+    const up = e => {
+      if (this.down) { this.down = false; scene.onUp && scene.onUp(this.ray()); }
+      if (e.pointerType === 'touch') this.client = null;
+    };
+    const own = e => { if (this.down && scene.held && e.cancelable) e.preventDefault(); };
+    scene.holder.addEventListener('touchmove', own, { passive: false }); this.off.push(() => scene.holder.removeEventListener('touchmove', own));
+    on('pointerup', up); on('pointercancel', up);
+    const leave = () => { this.client = null; };
+    document.documentElement.addEventListener('pointerleave', leave);
+    this.off.push(() => document.documentElement.removeEventListener('pointerleave', leave));
+  }
+  locate() {                                                        // re-read every frame: the page may have scrolled
+    if (!this.client || this.blocked) { this.inside = false; return; }
+    const r = this.scene.holder.getBoundingClientRect();
+    const x = (this.client[0] - r.left) / r.width * 2 - 1, y = 1 - (this.client[1] - r.top) / r.height * 2;
+    this.inside = Math.abs(x) <= 1 && Math.abs(y) <= 1;
+    if (this.inside) { this.raw.x = x; this.raw.y = y; }
+  }
+  update(dt) {
+    this.locate();
+    if (dt <= 0) return;
+    if (this.inside && this.active < 0.02 && !this.down) Object.assign(this.pos, this.raw);
+    this.active = damp(this.active, this.inside || this.down ? 1 : 0, this.inside ? 7 : 2.5, dt);
+    if (this.down) this.held += dt;
+    const px = this.pos.x, py = this.pos.y;
+    this.pos.x = damp(px, this.raw.x, 22, dt); this.pos.y = damp(py, this.raw.y, 22, dt);
+    this.vel.x = damp(this.vel.x, (this.pos.x - px) / dt, 18, dt); this.vel.y = damp(this.vel.y, (this.pos.y - py) / dt, 18, dt);
+  }
+  ray(at = this.pos) {
+    const cam = this.scene.camera, d = V3(at.x, at.y, 0.5).unproject(cam).sub(cam.position).normalize();
+    return { o: cam.position.clone(), d };
+  }
+}
+
+/* ================================================================
+   SCENE BASE — renderer, HDR + MSAA target, bloom, finishing pass,
+   parameters, state capture and adaptive resolution.
+================================================================ */
+class SceneBase {
+  constructor(holder, opts = {}) {
+    const C = this.constructor;
+    this.holder = holder; this.id = C.id; this.schema = C.schema; this.passes = [];
+    this.params = {};
+    C.schema.forEach(d => { if (d.key) this.params[d.key] = opts.params && d.key in opts.params ? opts.params[d.key] : d.default; });
+    this.quality = opts.quality || 'auto'; this.scale = this.quality === 'auto' ? 1 : +this.quality;
+    this.time = 0; this.visible = false; this.frames = 0; this.slow = [];
+
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, powerPreference: 'high-performance' });
+    if (!this.renderer.capabilities.isWebGL2) throw new Error('ShaderEngine needs WebGL2');
+    this.renderer.autoClear = false;
+    this.renderer.setClearColor(0x000000, 0);
+    const cv = this.renderer.domElement; cv.style.cssText = 'display:block;width:100%;height:100%';
+    holder.appendChild(cv);
+    this.hdr = this.renderer.extensions.has('EXT_color_buffer_float') ? THREE.HalfFloatType : THREE.UnsignedByteType;
+
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(30, 1, 0.1, 200);
+    this.camHome = V3(0, 0, C.cameraZ); this.camera.position.copy(this.camHome);
+    this.camera.layers.enable(1); this.camera.layers.enable(2);
+
+    /* one uniform dictionary shared by every material in the scene */
+    this.U = {
+      u_time: { value: 0 }, u_res: { value: new THREE.Vector2(1, 1) }, u_dpr: { value: 1 }, u_aspect: { value: 1 },
+      u_viewProj: { value: new THREE.Matrix4() },
+      u_light: { value: V3(-2, 2, 5) }, u_lightCol: { value: V3(1, 1, 1) },
+      u_envLow: { value: linear('#0c0b10') }, u_envHigh: { value: linear('#3a3d4c') },
+      u_ptr: { value: new THREE.Vector2(0.5, 0.5) }, u_ptrGlow: { value: 0 },
+      u_scene: { value: null }, u_bloomTex: { value: null }, u_tex: { value: null },
+      u_style: { value: 0 }, u_styleScale: { value: 1 }, u_ink: { value: new THREE.Color() }, u_paper: { value: new THREE.Color() },
+      u_exposure: { value: 1 }, u_bloom: { value: 0 }, u_vignette: { value: 0 }, u_grain: { value: 0 }, u_aberration: { value: 0 },
+    };
+    this.pointer = new Pointer(this);
+    this.targets = [];
+    this.fsScene = new THREE.Scene(); this.fsCam = new THREE.Camera();
+    this.fsQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); this.fsQuad.frustumCulled = false; this.fsScene.add(this.fsQuad);
+
+    this.sceneRT = this.target('scene', 1, { samples: 4, depth: true });
+    this.build();
+    this.brightRT = this.target('bright', 0.25, { mips: true }); this.glowRT = this.target('glow', 0.25);
+    this.glowMat = this.fullscreen(GLOW_FS, { u_tex: { value: this.brightRT.texture } });
+    this.brightMat = this.fullscreen(BRIGHT_FS, { u_tex: { value: this.sceneRT.texture } });
+    this.postMat = this.fullscreen(POST_FS, { u_scene: { value: this.sceneRT.texture }, u_bloomTex: { value: this.glowRT.texture } });
+    this.passes.push({ name: 'bloom prefilter', material: this.brightMat, geometry: 'fullscreen quad', into: 'bright (1/4 size, mip-mapped)' },
+                     { name: 'glow', material: this.glowMat, geometry: 'fullscreen quad', into: 'glow (1/4 size)' },
+                     { name: 'finish', material: this.postMat, geometry: 'fullscreen quad', into: 'screen' });
+
+    this.schema.forEach(d => { if (d.key) this.apply(d, true); });
+    this.resize();
+    this.ready = true;
+    if (opts.state) this.setState(opts.state);
+    this.update = this.update.bind(this);
+  }
+
+  /* ---- building blocks ---- */
+  target(name, scale, { mips = false, samples = 0, depth = false } = {}) {
+    const o = { type: this.hdr, depthBuffer: depth, stencilBuffer: false, magFilter: THREE.LinearFilter,
+      minFilter: mips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter, generateMipmaps: mips,
+      wrapS: THREE.MirroredRepeatWrapping, wrapT: THREE.MirroredRepeatWrapping };
+    const rt = samples ? new THREE.WebGLMultisampleRenderTarget(4, 4, o) : new THREE.WebGLRenderTarget(4, 4, o);
+    if (samples) rt.samples = samples;
+    rt.texture.name = name; this.targets.push({ rt, scale });
+    return rt;
+  }
+  material(vertexShader, fragmentShader, own = {}, extra = {}) {
+    return new THREE.ShaderMaterial({ vertexShader, fragmentShader, uniforms: Object.assign({}, this.U, own), ...extra });
+  }
+  fullscreen(fs, own) { return this.material(FULLSCREEN_VS, fs, own, { depthTest: false, depthWrite: false }); }
+  blit(material, target) {
+    this.fsQuad.material = material;
+    this.renderer.setRenderTarget(target); this.renderer.render(this.fsScene, this.fsCam);
+  }
+  backdropMesh(material, layer) {                                   // fullscreen quad that lives inside the 3D scene
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
+    m.frustumCulled = false; m.renderOrder = -1; m.layers.set(layer); this.scene.add(m);
+    return m;
+  }
+
+  /* ---- parameters ---- */
+  set(key, value) {
+    const d = this.schema.find(s => s.key === key);
+    if (!d) throw new Error(`${this.id} has no parameter "${key}"`);
+    this.params[key] = value; this.apply(d, false);
+  }
+  apply(d, initial) {
+    const v = this.params[d.key], u = this.U['u_' + d.key];
+    if (d.key === 'style') this.U.u_style.value = STYLES.indexOf(v);
+    else if (d.key === 'ink' || d.key === 'paper') u.value.set(v);   // finishing pass mixes these in sRGB
+    else if (d.key === 'lampInt' || d.key === 'lampColor') {
+      const c = linear(this.params.lampColor), k = this.params.lampInt; this.U.u_lightCol.value.set(c.r * k, c.g * k, c.b * k);
+    } else if (d.type === 'color') {
+      if (PAL_KEYS.includes(d.key) && !initial) this.palTarget[d.key] = linear(v);       // tick() fades to it
+      else { if (u) u.value.copy(linear(v)); if (PAL_KEYS.includes(d.key)) (this.palTarget = this.palTarget || {})[d.key] = linear(v); }
+    } else if (u && typeof u.value === 'number') u.value = d.type === 'toggle' ? +v : v;
+    if (this.onParam) this.onParam(d.key, v, initial);
+  }
+  setPalette(i) { const p = PALETTES[i]; PAL_KEYS.forEach(k => this.set(k, p[k[3].toLowerCase() + k.slice(4)])); }
+  fadePalette(dt) { if (this.palTarget) PAL_KEYS.forEach(k => this.U['u_' + k].value.lerp(this.palTarget[k], 1 - Math.exp(-4.5 * dt))); }
+
+  /* ---- frame ---- */
+  resize() {
+    const w = Math.max(1, this.holder.clientWidth), h = Math.max(1, this.holder.clientHeight), dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.renderer.setPixelRatio(dpr); this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+    // step back on narrow screens so the subject still fits
+    this.camHome.z = Math.max(this.constructor.cameraZ, (this.constructor.fit || 0) / (Math.tan(this.camera.fov * Math.PI / 360) * w / h));
+    this.camera.position.z = this.camHome.z;
+    this.U.u_aspect.value = w / h; this.U.u_dpr.value = dpr;
+    this.renderer.getDrawingBufferSize(this.U.u_res.value);
+    this.sizeTargets();
+    if (this.onResize) this.onResize(w, h);
+  }
+  sizeTargets() {
+    const r = this.U.u_res.value;
+    this.targets.forEach(({ rt, scale }) => rt.setSize(Math.max(8, Math.round(r.x * scale * this.scale)), Math.max(8, Math.round(r.y * scale * this.scale))));
+  }
+  setVisible(v) {
+    if (v === this.visible) return;
+    this.visible = v; this.slow.length = 0; this.warm = 0;
+    if (v) { this.then = performance.now(); this.rafId = requestAnimationFrame(this.update); }
+    else cancelAnimationFrame(this.rafId);
+  }
+  update() {
+    if (!this.visible) return;
+    this.rafId = requestAnimationFrame(this.update);
+    const now = performance.now(), ms = now - this.then; this.then = now;
+    this.step(Math.min(ms, 100) / 1000);
+    this.frames++; this.adapt(ms);
+  }
+  adapt(ms) {                                                       // slow GPU: drop to 2x MSAA first, then lower the internal resolution
+    if (this.quality !== 'auto' || ++this.warm < 12 || ms > 250) return;
+    this.slow.push(ms);
+    if (this.slow.length < 24) return;
+    const mid = this.slow.sort((a, b) => a - b)[12]; this.slow.length = 0;
+    if (mid < 19) return;
+    if (this.sceneRT.samples > 2) { this.sceneRT.dispose(); this.sceneRT.samples = 2; }
+    if (mid > 23 && this.scale > 0.5 || this.halved) { this.scale = Math.max(0.5, this.scale * (mid > 30 ? 0.75 : 0.87)); this.sizeTargets(); }
+    this.halved = true; this.warm = 4;
+  }
+  step(dt) {
+    this.time += dt * 1000; this.U.u_time.value = this.time;
+    this.pointer.update(dt);
+    if (dt > 0) { this.moveCamera(dt); this.camera.updateMatrixWorld(); this.moveLamp(dt); this.fadePalette(dt); }
+    this.camera.updateMatrixWorld();
+    this.U.u_viewProj.value.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
+    this.U.u_ptr.value.set(this.pointer.pos.x * .5 + .5, this.pointer.pos.y * .5 + .5);
+    this.U.u_ptrGlow.value = this.pointer.active;
+    if (dt > 0) this.tick(dt);
+    this.draw();
+    if (this.params.bloom > 0 && this.params.style === 'natural') { this.blit(this.brightMat, this.brightRT); this.blit(this.glowMat, this.glowRT); }
+    this.blit(this.postMat, null);
+  }
+  drawMain() {
+    const r = this.renderer; r.setRenderTarget(this.sceneRT); r.clear(); this.camera.layers.set(2); r.render(this.scene, this.camera);
+  }
+  moveCamera(dt) {
+    const reach = this.params.parallax === false ? 0 : this.params.parallaxInt || 0, a = this.pointer.active;
+    const k = 1 - Math.pow(1 - clamp(this.params.parallaxEase || .05, 0, .99), dt * 60), p = this.camera.position;
+    p.x += (this.pointer.raw.x * a * reach - p.x) * k; p.y += (this.pointer.raw.y * a * reach * .6 - p.y) * k; p.z = this.camHome.z;
+    this.camera.lookAt(0, 0, 0);
+  }
+  moveLamp(dt) {                                                    // lamp hangs in front of the scene under the cursor; wanders when idle
+    const z = this.constructor.lampZ, { o, d } = this.pointer.ray(), hit = o.addScaledVector(d, (z - o.z) / d.z);
+    const t = this.time * .00045, idle = V3(Math.cos(t) * 3.4, 1.4 + Math.sin(t * 1.7) * 1.3, z), l = this.U.u_light.value;
+    const goal = idle.lerp(hit, this.pointer.active);
+    l.x = damp(l.x, goal.x, 9, dt); l.y = damp(l.y, goal.y, 9, dt); l.z = z;
+  }
+
+  /* ---- capture: everything needed to put the scene back exactly as it is ---- */
+  getState() {
+    return { time: this.time, camera: this.camera.position.toArray(), lamp: this.U.u_light.value.toArray(),
+      pointer: { x: this.pointer.pos.x, y: this.pointer.pos.y, active: this.pointer.active } };
+  }
+  setState(s) {
+    this.time = s.time; this.camera.position.fromArray(s.camera); this.camera.lookAt(0, 0, 0); this.U.u_light.value.fromArray(s.lamp);
+    this.pointer.pos.x = this.pointer.raw.x = s.pointer.x; this.pointer.pos.y = this.pointer.raw.y = s.pointer.y; this.pointer.active = s.pointer.active;
+  }
+  dispose() { this.setVisible(false); this.pointer.off.forEach(f => f()); this.targets.forEach(t => t.rt.dispose()); this.renderer.dispose(); this.renderer.domElement.remove(); }
+}
+
+/* ================================================================
+   BLOB — shared touch behaviour for the honey ball and noise lab
+================================================================ */
+const RADIUS = 2.5;
+class BlobScene extends SceneBase {
+  buildBlob(material, detail) {
+    this.rig = new THREE.Group(); this.rig.layers.set(2);
+    this.ball = new THREE.Mesh(icosphere(RADIUS, detail), material);
+    this.ball.layers.set(2); this.ball.frustumCulled = false; this.rig.add(this.ball); this.scene.add(this.rig);
+    this.press = { x: 0, v: 0 }; this.off = [{ x: 0, v: 0 }, { x: 0, v: 0 }, { x: 0, v: 0 }]; this.pullS = [{ x: 0, v: 0 }, { x: 0, v: 0 }, { x: 0, v: 0 }];
+    this.hitW = V3(0, 0, 1); this.spin = V3(0, .12, 0); this.nextRipple = 0; this.travel = 0; this.grabbed = false;
+  }
+  blobUniforms() {
+    return {
+      u_speed1: { value: 1 }, u_freq1: { value: 1 }, u_amp1: { value: 1 },
+      u_hit: { value: V3(0, 0, 1) }, u_press: { value: 0 }, u_touchSize: { value: .5 }, u_smear: { value: V3() },
+      u_stretch: { value: new THREE.Vector4(0, 1, 0, 0) }, u_excite: { value: 0 },
+      u_ripples: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 1, -1)) }, u_rippleAmp: { value: new Array(8).fill(0) },
+      u_center: { value: V3() }, u_radius: { value: RADIUS }, u_centerUv: { value: new THREE.Vector2(.5, .5) },
+    };
+  }
+  /* analytic ray/sphere: on the ball -> contact point, off the ball -> nearest bit of silhouette */
+  probe({ o, d }) {
+    const c = this.rig.position, t = c.clone().sub(o).dot(d), near = o.clone().addScaledVector(d, t), out = near.clone().sub(c), dist = out.length();
+    if (dist < RADIUS) {
+      const dir = near.addScaledVector(d, -Math.sqrt(RADIUS * RADIUS - dist * dist)).sub(c).normalize();
+      return { on: true, dir, press: smooth(.05, .65, -dir.dot(d)) };
+    }
+    const gap = dist - RADIUS;
+    return { on: false, dir: out.normalize(), press: -smooth(0, .4, gap) * Math.exp(-gap * .8) };
+  }
+  ripple(dirWorld, amp) {
+    const q = this.rig.quaternion.clone().invert(), i = this.nextRipple++ % 8;
+    const d = dirWorld.clone().applyQuaternion(q);
+    this.U.u_ripples.value[i].set(d.x, d.y, d.z, 0); this.U.u_rippleAmp.value[i] = amp;
+  }
+  onDown(ray) {
+    const p = this.probe(ray);
+    if (!p.on) return;
+    this.grabbed = true; this.hitW.copy(p.dir); this.ripple(p.dir, 1.5 * this.params.ripple); this.press.v += 7;
+    this.holder.style.cursor = 'grabbing';
+  }
+  onUp() { if (this.grabbed) { this.grabbed = false; this.press.v -= 5; this.ripple(this.hitW, .7 * this.params.ripple); this.holder.style.cursor = ''; } }
+
+  tickBlob(dt, idleSpin) {
+    const P = this.params, U = this.U, ptr = this.pointer, thick = P.viscosity, q = this.rig.quaternion;
+    const p = this.probe(ptr.ray());
+    if (!this.grabbed) this.holder.style.cursor = p.on && ptr.inside ? 'grab' : '';
+
+    // the contact point trails the cursor; thicker honey trails further behind
+    const before = this.hitW.clone();
+    this.hitW.lerp(p.dir, 1 - Math.exp(-lerp(30, 5, thick) * dt)).normalize();
+    const free = this.held ? 0 : this.easeBack === undefined ? 1 : this.easeBack;                                 // a stretched surface isn't also dented or smeared
+    spring(this.press, p.press * free * ptr.active * (this.grabbed ? 1.7 : 1), 130, lerp(9, 24, thick), dt);
+
+    // smear: surface dragged along with the cursor, then pulled home by surface tension
+    const reach = this.camHome.z * Math.tan(this.camera.fov * Math.PI / 360), on = p.on ? free : 0;
+    const vel = V3(ptr.vel.x * reach * this.camera.aspect, ptr.vel.y * reach, 0), speed = vel.length();
+    if (speed > 9) vel.multiplyScalar(9 / speed);
+    ['x', 'y', 'z'].forEach((a, i) => spring(this.pullS[i], vel[a] * .075 * on * P.pull * ptr.active, lerp(170, 60, thick), lerp(9, 13, thick), dt));
+
+    // fast strokes leave a wake of ripples
+    this.travel += on * before.angleTo(this.hitW);
+    if (this.travel > .34 && on && speed > 2.2) { this.travel = 0; this.ripple(this.hitW, clamp(speed * .07, 0, .75) * P.ripple); }
+    U.u_ripples.value.forEach(r => { if (r.w >= 0 && (r.w += dt) > 3.2) r.w = -1; });
+
+    // body: leans toward the cursor and squashes as it moves
+    const lean = P.pull * .22 * ptr.active * free;
+    spring(this.off[0], clamp(ptr.pos.x * 1.6, -1, 1) * lean, 38, 5.2, dt); spring(this.off[1], ptr.pos.y * lean, 38, 5.2, dt);
+    this.rig.position.set(this.off[0].x, this.off[1].x, 0);
+    const move = V3(this.off[0].v, this.off[1].v, 0), k = clamp(move.length() * .10, 0, .16);
+
+    // drag to spin with inertia; idle drift otherwise
+    if (this.grabbed) { this.spin.set(-ptr.vel.y * 2.2, ptr.vel.x * 2.2 * this.camera.aspect * .6, 0); }
+    else { const f = lerp(.7, 3, thick); this.spin.x = damp(this.spin.x, 0, f, dt); this.spin.y = damp(this.spin.y, idleSpin, f, dt); this.spin.z = damp(this.spin.z, 0, f, dt); }
+    const w = this.spin.length();
+    if (w > 1e-5) q.premultiply(new THREE.Quaternion().setFromAxisAngle(this.spin.clone().divideScalar(w), w * dt)).normalize();
+
+    // hand it all to the vertex shader in object space
+    const inv = q.clone().invert();
+    U.u_hit.value.copy(this.hitW).applyQuaternion(inv);
+    U.u_press.value = this.press.x * P.touch;
+    U.u_smear.value.set(this.pullS[0].x, this.pullS[1].x, this.pullS[2].x).applyQuaternion(inv);
+    if (k > 1e-4) { move.normalize().applyQuaternion(inv); U.u_stretch.value.set(move.x, move.y, move.z, k); } else U.u_stretch.value.w = 0;
+    U.u_center.value.copy(this.rig.position);
+    const c = this.rig.position.clone().project(this.camera); U.u_centerUv.value.set(c.x * .5 + .5, c.y * .5 + .5);
+  }
+  getState() {
+    const U = this.U;
+    return { ...super.getState(), rotation: this.rig.quaternion.toArray(), spin: this.spin.toArray(), offset: this.rig.position.toArray(),
+      contact: this.hitW.toArray(), press: this.press.x, u_press: U.u_press.value, u_hit: U.u_hit.value.toArray(), u_smear: U.u_smear.value.toArray(), u_stretch: U.u_stretch.value.toArray(),
+      ripples: U.u_ripples.value.map((r, i) => [...r.toArray(), U.u_rippleAmp.value[i]]) };
+  }
+  setState(s) {
+    super.setState(s);
+    const U = this.U;
+    this.rig.quaternion.fromArray(s.rotation); this.spin.fromArray(s.spin); this.rig.position.fromArray(s.offset); this.hitW.fromArray(s.contact);
+    this.off[0].x = s.offset[0]; this.off[1].x = s.offset[1]; this.press.x = s.press;
+    U.u_press.value = s.u_press; U.u_hit.value.fromArray(s.u_hit); U.u_smear.value.fromArray(s.u_smear); U.u_stretch.value.fromArray(s.u_stretch); U.u_center.value.copy(this.rig.position);
+    s.ripples.forEach((r, i) => { U.u_ripples.value[i].fromArray(r); U.u_rippleAmp.value[i] = r[4]; });
+    this.camera.updateMatrixWorld();
+    const c = this.rig.position.clone().project(this.camera); U.u_centerUv.value.set(c.x * .5 + .5, c.y * .5 + .5);
+  }
+}
+
+/* ================================================================
+   BUBBLE SWARM — CPU motion, instanced drawing. Used by 01 and 02.
+================================================================ */
+class BubbleSwarm {
+  constructor(scene, { base, zNear, zFar, spread, split, behindFar, behindNear, layerFar, layerNear, own = {}, max = 220 }) {
+    Object.assign(this, { host: scene, base, zNear, zFar, spread, split, items: [], max });
+    const make = (detail, behind, layer) => {
+      const g = icosphere(1, detail);
+      g.setAttribute('a_info', new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4));
+      g.setAttribute('a_axis', new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4));
+      const mesh = new THREE.InstancedMesh(g, scene.material(BUBBLE_VS, BUBBLE_FS, { ...own, u_behind: { value: behind } }), max);
+      mesh.frustumCulled = false; mesh.count = 0; mesh.layers.set(layer); mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.scene.add(mesh);
+      return mesh;
+    };
+    this.far = split === undefined ? null : make(7, behindFar, layerFar);
+    this.near = make(split === undefined ? 8 : 10, behindNear, layerNear);
+    if (this.far) this.far.layers.enable(layerNear);
+    this.min = .1; this.maxScale = 2;
+  }
+  half(z) { const h = (this.host.camHome.z - z) * Math.tan(this.host.camera.fov * Math.PI / 360); return { h, w: Math.min(h * this.host.camera.aspect, this.spread || 1e9) }; }
+  radius(b) { return this.base * lerp(this.min, this.maxScale, b.size) * b.grow; }
+  spawn(anywhere, dir = -1) {
+    const z = lerp(this.zFar, this.zNear, Math.random()), e = this.half(z), size = Math.pow(Math.random(), 1.35), r = this.base * lerp(this.min, this.maxScale, size);
+    return { p: V3((Math.random() * 2 - 1) * e.w * 1.05, anywhere ? (Math.random() * 2 - 1) * e.h * 1.1 : -dir * (e.h + r + Math.random() * e.h * .6), z),
+      v: V3(), size, seed: Math.random(), grow: anywhere ? 1 : 0, pop: 0, wob: { x: 0, v: 0 }, axis: V3(0, 1, 0) };
+  }
+  setCount(n) { while (this.items.length < n) this.items.push(this.spawn(true)); this.items.length = n; }
+  /* c: { speed, force, reach, swirl, active, ray, vel (NDC/s), gather, hovered } */
+  step(dt, c) {
+    const it = this.items, vigour = lerp(.3, 1, smooth(.3, 2.2, Math.hypot(c.vel.x, c.vel.y))),   // slow hand nudges, fast hand scatters
+      dir = c.speed < 0 ? 1 : -1, time = this.host.time * .001, tmp = V3(), side = V3();
+    for (const b of it) {
+      if (b.pop > 0) { b.pop += dt * 3.6; if (b.pop >= 1) Object.assign(b, this.spawn(false, dir)); continue; }
+      b.grow = damp(b.grow, 1, 3, dt);
+      const r = this.radius(b), e = this.half(b.p.z), slow = 1.25 - b.size * .5;
+      // drift: buoyancy plus a lazy sideways sway
+      const tx = Math.sin(time * (.5 + b.seed) + b.seed * 40) * .16 * Math.min(1, Math.abs(c.speed)), ty = -c.speed * slow;
+      const drag = 1 - Math.exp(-1.9 * dt);
+      b.v.x += (tx - b.v.x) * drag; b.v.y += (ty - b.v.y) * drag; b.v.z += (0 - b.v.z) * drag;
+      // cursor: a soft column through the scene along the pointer ray
+      if (b === c.hovered) b.v.multiplyScalar(Math.exp(-14 * dt * (1 - smooth(.6, 2.5, Math.hypot(c.vel.x, c.vel.y)))));   // holds still to be clicked, unless swept past
+      else if (c.active > .01) {
+        const t = tmp.copy(b.p).sub(c.ray.o).dot(c.ray.d);
+        tmp.copy(c.ray.o).addScaledVector(c.ray.d, t).sub(b.p).negate();           // from ray to bubble
+        const d = tmp.length() || 1e-4, R = c.reach + r;
+        if (d < R * (c.gather ? 2.4 : 1)) {
+          tmp.divideScalar(d);
+          const f = Math.pow(1 - d / (R * (c.gather ? 2.4 : 1)), 2) * c.active, inv = 1 / (.55 + r * 1.6);
+          const push = c.gather ? -15 * smooth(r, r + .5, d) : c.force * 26 * vigour;
+          b.v.addScaledVector(tmp, push * f * inv * dt);
+          side.crossVectors(c.ray.d, tmp); b.v.addScaledVector(side, c.swirl * f * inv * dt * 16);
+          const wake = f * dt * 11 * Math.sign(c.force || 1) * inv;                  // moving water drags bubbles along
+          b.v.x += clamp(c.vel.x * e.h * this.host.camera.aspect, -14, 14) * wake; b.v.y += clamp(c.vel.y * e.h, -14, 14) * wake;
+          b.axis.lerp(tmp, 1 - Math.exp(-12 * dt)).normalize();
+          b.wob.v -= (Math.abs(push) * .05 + Math.hypot(c.vel.x, c.vel.y) * .55) * f * dt * 10;
+        }
+      }
+      const sp = b.v.length(); if (sp > 11) b.v.multiplyScalar(11 / sp);
+      spring(b.wob, 0, clamp(60 / (r + .12), 60, 420), 3.2, dt); b.wob.x = clamp(b.wob.x, -.3, .3);
+      b.p.addScaledVector(b.v, dt); b.p.z = clamp(b.p.z, this.zFar, this.zNear);
+      // leave one edge, come back at the other
+      const gone = dir < 0 ? b.p.y < -(e.h + r * 1.2) : b.p.y > e.h + r * 1.2;
+      if (gone) Object.assign(b, this.spawn(false, dir));
+      else if (b.p.x > e.w * 1.12 + r) b.p.x = -e.w * 1.12 - r; else if (b.p.x < -e.w * 1.12 - r) b.p.x = e.w * 1.12 + r;
+    }
+    // soft contacts between bubbles
+    for (let i = 0; i < it.length; i++) for (let j = i + 1; j < it.length; j++) {
+      const a = it[i], b = it[j]; if (a.pop || b.pop) continue;
+      const min = this.radius(a) + this.radius(b), dx = b.p.x - a.p.x; if (dx > min || dx < -min) continue;
+      const dy = b.p.y - a.p.y, dz = b.p.z - a.p.z, d2 = dx * dx + dy * dy + dz * dz; if (d2 > min * min || d2 < 1e-8) continue;
+      const d = Math.sqrt(d2), ma = Math.pow(this.radius(a) + .01, 3), mb = Math.pow(this.radius(b) + .01, 3), push = (min - d) / d * 34 * dt, wa = mb / (ma + mb), wb = 1 - wa;
+      a.v.x -= dx * push * wa; a.v.y -= dy * push * wa; a.v.z -= dz * push * wa; b.v.x += dx * push * wb; b.v.y += dy * push * wb; b.v.z += dz * push * wb;
+      a.wob.v -= (min - d) * 12 * dt * wa; b.wob.v -= (min - d) * 12 * dt * wb;
+    }
+  }
+  pick(ray) {
+    let best = null, bt = 1e9; const tmp = V3();
+    for (const b of this.items) {
+      if (b.pop) continue;
+      const t = tmp.copy(b.p).sub(ray.o).dot(ray.d), d = tmp.addScaledVector(ray.d, -t).length();
+      if (d < this.radius(b) * 1.08 + .03 && t < bt) { bt = t; best = b; }
+    }
+    return best;
+  }
+  shock(center, strength, reach) {
+    for (const b of this.items) {
+      const d = b.p.clone().sub(center); d.z *= .35; const l = d.length() || 1e-4, f = Math.exp(-l * l / (reach * reach)) * strength / (.6 + this.radius(b));
+      b.v.addScaledVector(d.divideScalar(l), f); b.axis.copy(d); b.wob.v -= f * .55;
+    }
+  }
+  write() {
+    const m = new THREE.Matrix4(), e = m.elements, count = { far: 0, near: 0 };
+    const order = this.items.slice().sort((a, b) => b.p.z - a.p.z);   // near first, so hidden pixels are skipped
+    for (const b of order) {
+      const key = this.far && b.p.z < this.split ? 'far' : 'near', mesh = this[key], i = count[key]++, r = Math.max(this.radius(b), 1e-4);
+      const sp = b.v.length(), k = clamp(sp * .035, 0, .28), x = sp ? b.v.x / sp : 0, y = sp ? b.v.y / sp : 0, z = sp ? b.v.z / sp : 0, s = r * (1 - k * .5), t = r * k * 1.5;
+      e[0] = s + t*x*x; e[1] = e[4] = t*x*y; e[2] = e[8] = t*x*z; e[5] = s + t*y*y; e[6] = e[9] = t*y*z; e[10] = s + t*z*z; e[12] = b.p.x; e[13] = b.p.y; e[14] = b.p.z;
+      mesh.setMatrixAt(i, m);
+      mesh.geometry.attributes.a_info.setXYZW(i, b.seed, b.pop, r, 0); mesh.geometry.attributes.a_axis.setXYZW(i, b.axis.x, b.axis.y, b.axis.z, b.wob.x);
+    }
+    ['far', 'near'].forEach(k => { const mesh = this[k]; if (!mesh) return; mesh.count = count[k]; mesh.instanceMatrix.needsUpdate = true; mesh.geometry.attributes.a_info.needsUpdate = true; mesh.geometry.attributes.a_axis.needsUpdate = true; });
+  }
+  getState() { return this.items.map(b => [...b.p.toArray(), ...b.v.toArray(), b.size, b.seed, b.grow, b.pop, b.wob.x, b.wob.v, ...b.axis.toArray()]); }
+  setState(rows) { this.items = rows.map(a => ({ p: V3(a[0], a[1], a[2]), v: V3(a[3], a[4], a[5]), size: a[6], seed: a[7], grow: a[8], pop: a[9], wob: { x: a[10], v: a[11] }, axis: V3(a[12], a[13], a[14]) })); this.write(); }
+}
+const BUBBLE_ROW = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'size 0..1', 'seed', 'grow 0..1', 'pop 0..1', 'wobble', 'wobbleVelocity', 'axisX', 'axisY', 'axisZ'];
+const bubbleUniforms = () => ({ u_film: { value: 0 }, u_ior: { value: 1 }, u_blur: { value: 0 }, u_rim: { value: 1 }, u_dispersion: { value: 0 } });
+const fieldUniforms = () => ({ u_palDeep: { value: new THREE.Color() }, u_palMid: { value: new THREE.Color() }, u_palLight: { value: new THREE.Color() }, u_palHi: { value: new THREE.Color() }, u_palLow: { value: new THREE.Color() },
+  u_flow: { value: 1 }, u_waterTex: { value: null }, u_rippleAmt: { value: 0 } });
+
+/* ---------------- 01 HONEY BALL ---------------- */
+class BallScene extends BlobScene {
+  build() {
+    Object.assign(this.U, this.blobUniforms(), fieldUniforms(), {
+      u_ior: { value: 1 }, u_blur: { value: 0 }, u_dispersion: { value: 0 }, u_density: { value: 1 }, u_glow: { value: 1 }, u_gloss: { value: 1 },
+      u_rim: { value: 1 }, u_tintInt: { value: 0 }, u_lightfac: { value: 1 }, u_targColor: { value: new THREE.Color() }, u_refColor: { value: new THREE.Color() },
+      u_trans: { value: 0 }, u_bgColor: { value: new THREE.Color() }, u_halo: { value: new THREE.Color() }, u_haloAmt: { value: 1 },
+    });
+    this.fieldRT = this.target('field', 0.25, { mips: true });
+    this.behindRT = this.target('behind', 0.5, { mips: true, depth: true });
+    this.fieldMat = this.fullscreen(FIELD_FS);
+    this.copyMat = this.fullscreen(COPY_FS, { u_tex: { value: this.fieldRT.texture } });
+    this.haloMat = this.fullscreen(HALO_FS);
+    this.backdropMesh(this.copyMat, 1); this.backdropMesh(this.haloMat, 2);
+    this.swarm = new BubbleSwarm(this, { base: .2, zNear: 1, zFar: -8, spread: 4.2, behindNear: this.fieldRT.texture, layerNear: 1, max: 120, own: {
+      u_ior: { value: 1.12 }, u_blur: { value: .03 }, u_dispersion: { value: 0 }, u_rim: { value: .7 }, u_film: { value: 0 },
+      u_refColor: this.U.u_palHi, u_speed1: { value: 4 }, u_freq1: { value: .7 }, u_amp1: { value: 1 } } });
+    this.swarm.min = .12; this.swarm.maxScale = 2.6;
+    this.honeyMat = this.material(BLOB_VS.replace(/#ifdef STRETCH[\s\S]*?#endif\n/g, ''), HONEY_FS, { u_behind: { value: this.behindRT.texture } });
+    this.buildBlob(this.honeyMat, 40);
+    this.pulseT = -1; this.transT = 1; this.envHigh = this.U.u_envHigh.value.clone(); this.envLow = this.U.u_envLow.value.clone();
+    this.passes.push(
+      { name: 'palette field', material: this.fieldMat, geometry: 'fullscreen quad', into: 'field (1/4 size, mip-mapped)' },
+      { name: 'bubbles inside the honey', material: this.swarm.near.material, geometry: this.swarm.near.geometry.userData.desc, into: 'behind (1/2 size, mip-mapped; starts as a copy of field)' },
+      { name: 'halo backdrop', material: this.haloMat, geometry: 'fullscreen quad', into: 'scene (HDR, 4x MSAA)' },
+      { name: 'honey ball', material: this.honeyMat, geometry: this.ball.geometry.userData.desc, into: 'scene (HDR, 4x MSAA)' });
+  }
+  onParam(key, v) { if (key === 'bubbleCount') this.swarm.setCount(v); }
+  swapPalette(i) { this.setPalette(i); this.transT = 0; }
+  /* same choreography as the original pulse(): swell, flash and a turn */
+  pulse(clockWise) { this.pulseT = 0; this.pulseDir = clockWise ? -1 : 1; this.pulseTurn = 0; this.ripple(V3(0, 0, 1), 1.2 * this.params.ripple); }
+  tick(dt) {
+    const P = this.params, U = this.U;
+    this.tickBlob(dt, .12);
+    let f = 0;
+    if (this.pulseT >= 0) {
+      this.pulseT += dt;
+      const x = clamp(1 - Math.abs(this.pulseT / P.pulseDur - 1), 0, 1);           // there and back
+      f = x < .5 ? 16 * x ** 5 : 1 - (-2 * x + 2) ** 5 / 2;
+      const turn = 2 * (1 - (1 - clamp(this.pulseT / P.rotDur, 0, 1)) ** 5);
+      this.rig.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(V3(0, 1, 0), (turn - this.pulseTurn) * this.pulseDir)); this.pulseTurn = turn;
+      if (this.pulseT > Math.max(P.pulseDur * 2, P.rotDur)) this.pulseT = -1;
+    }
+    U.u_amp1.value = P.amp1 + f * P.pulseAmp; U.u_freq1.value = P.freq1 + f * P.pulseFreq; U.u_lightfac.value = P.lightfac + f * P.pulseLight;
+    if (this.transT < 1) this.transT = Math.min(1, this.transT + dt); U.u_trans.value = this.transT;
+    this.swarm.step(dt, { speed: P.bubbleSpeed, force: .5, reach: .9, swirl: .5, active: this.pointer.active, ray: this.pointer.ray(), vel: this.pointer.vel, gather: false });
+    this.swarm.write();
+  }
+  draw() {
+    const U = this.U;                                               // room and halo take on the palette
+    U.u_halo.value.copy(U.u_palMid.value).lerp(U.u_palLight.value, .5);
+    U.u_envHigh.value.copy(this.envHigh).lerp(U.u_palLight.value, .28); U.u_envLow.value.copy(this.envLow).lerp(U.u_palDeep.value, .6);
+    this.blit(this.fieldMat, this.fieldRT);
+    this.camera.layers.set(1); this.renderer.setRenderTarget(this.behindRT); this.renderer.clear(); this.renderer.render(this.scene, this.camera);
+    this.drawMain();
+  }
+  getState() { return { ...super.getState(), bubbles: this.swarm.getState() }; }
+  setState(s) { super.setState(s); this.swarm.setState(s.bubbles); }
+}
+const lampSchema = (k = 1, c = '#fff1dc') => [range('lampInt', 'cursor light', 0, 4, 0.01, k, { help: 'brightness of the lamp that follows the cursor' }), color('lampColor', 'cursor light colour', c)];
+const touchSchema = (o = {}) => [
+  range('touch', 'touch depth', 0, 2.5, 0.01, o.touch || 1, { help: 'how far the cursor pushes in / the surface reaches out to it' }),
+  range('touchSize', 'touch size', 0.15, 1.1, 0.01, o.size || .42),
+  range('pull', 'smear + lean', 0, 3, 0.01, 1, { help: 'surface dragged along by fast cursor strokes' }),
+  range('ripple', 'ripples', 0, 3, 0.01, 1, { help: 'waves from clicks and fast strokes' }),
+  range('viscosity', 'viscosity', 0, 1, 0.01, o.visc === undefined ? .55 : o.visc, { help: '0 = water, 1 = cold honey' }),
+];
+const parallaxSchema = (reach, ease = .05) => [
+  toggle('parallax', 'camera parallax', true),
+  range('parallaxInt', 'parallax reach', 0, 10, 0.05, reach, { help: 'world units the camera moves when the cursor is at the edge' }),
+  range('parallaxEase', 'parallax ease', 0.005, 0.3, 0.001, ease, { help: 'fraction of the gap closed per 1/60 s' }),
+];
+Object.assign(BallScene, {
+  id: 'ball', title: 'Honey Ball', cameraZ: 15, fit: 3.3, lampZ: 5.2,
+  interaction: 'Cursor over the ball dents it (with a raised collar), smears the surface along fast strokes and leaves ripples. Near the ball, the honey reaches out to the cursor. Click pokes, drag spins with inertia. A lamp follows the cursor and its light pools on the far side of the body.',
+  schema: [
+    { section: 'material' },
+    range('ior', 'refraction ior', 1, 1.6, 0.001, 1.13), range('blur', 'fbo blur', 0, 0.6, 0.005, 0), range('dispersion', 'dispersion', 0, 0.06, 0.001, 0.005),
+    range('density', 'honey density', 0, 3, 0.01, .95, { help: 'absorption through the thick middle' }), range('glow', 'inner glow', 0, 3, 0.01, 1),
+    range('gloss', 'gloss', 0, 1, 0.01, .96), range('rim', 'rim', 0, 1.5, 0.01, .8),
+    range('tintInt', 'tint intensity', 0, 1, 0.01, 0), range('lightfac', 'light factor', 0.2, 4, 0.01, 1),
+    color('refColor', 'fresnel / reflection', '#edece2'), color('targColor', 'tint target', '#323232'),
+    color('bgColor', 'background', '#0d0d10'), range('haloAmt', 'backdrop glow', 0, 3, 0.01, 1),
+    { section: 'surface noise' },
+    range('speed1', 'noise speed', 0, 30, 0.01, 9.18), range('freq1', 'noise freq', 0.05, 3, 0.01, .55), range('amp1', 'noise amp', 0, 10, 0.05, 2.2),
+    { section: 'cursor' }, ...touchSchema(), ...lampSchema(1), ...parallaxSchema(2.2, .045),
+    { section: 'pulse' },
+    range('pulseAmp', 'pulse amp factor', 0, 15, 0.1, 6), range('pulseFreq', 'pulse freq factor', 0, 1, 0.01, .01), range('pulseLight', 'pulse light factor', 0, 6, 0.1, 1.2),
+    range('pulseDur', 'pulse duration', 0.1, 1.5, 0.01, .35), range('rotDur', 'rotation duration', 0.1, 2.5, 0.01, .8),
+    { section: 'bubbles' },
+    range('bubbleCount', 'bubble count (fbo)', 0, 120, 1, 34, { integer: true }), range('bubbleSpeed', 'bubble speed', -5, 5, 0.01, .5, { help: 'negative rises' }),
+    ...paletteSchema(0), ...finish({ bloom: .55 }),
+  ],
+});
+
+/* ---------------- 02 BUBBLE FIELD ---------------- */
+class BubblesScene extends SceneBase {
+  build() {
+    Object.assign(this.U, fieldUniforms(), bubbleUniforms(), { u_refColor: { value: new THREE.Color() }, u_speed1: { value: 4 }, u_freq1: { value: .7 }, u_amp1: { value: 1 }, u_pxPerUnit: { value: 1 } });
+    this.fieldRT = this.target('field', 0.25, { mips: true });
+    this.behindRT = this.target('behind', 0.5, { mips: true, depth: true });
+    /* water surface: two small float targets that take turns */
+    this.water = this.hdr === THREE.HalfFloatType ? [0, 1].map(i => { const t = new THREE.WebGLRenderTarget(256, 144, { type: this.hdr, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }); t.texture.name = 'water' + i; return t; }) : null;
+    this.waterMat = this.fullscreen(RIPPLE_FS, { u_prev: { value: null }, u_damp: { value: .985 }, u_seg: { value: new THREE.Vector4(.5, .5, .5, .5) }, u_segAmt: { value: 0 }, u_drops: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 1, 0)) } });
+    this.drops = []; this.waterClock = 0; this.seg = [.5, .5];
+
+    this.fieldMat = this.fullscreen(FIELD_FS);
+    this.copyMat = this.fullscreen(COPY_FS, { u_tex: { value: this.fieldRT.texture } });
+    this.backdropMesh(this.copyMat, 1).layers.enable(2);
+    this.swarm = new BubbleSwarm(this, { base: .3, zNear: 4.5, zFar: -8, split: -1, behindFar: this.fieldRT.texture, behindNear: this.behindRT.texture, layerFar: 1, layerNear: 2 });
+
+    const N = this.sprayN = 192, g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3)); g.setAttribute('a_life', new THREE.BufferAttribute(new Float32Array(N * 2), 2));
+    this.sprayMat = this.material(DROPLET_VS, DROPLET_FS, {}, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
+    this.spray = new THREE.Points(g, this.sprayMat); this.spray.frustumCulled = false; this.spray.layers.set(2); this.spray.renderOrder = 5; this.scene.add(this.spray);
+    this.sprayV = new Float32Array(N * 3); this.sprayI = 0;
+    this.passes.push(
+      ...(this.water ? [{ name: 'water ripples (ping-pong)', material: this.waterMat, geometry: 'fullscreen quad', into: 'water0/water1 (256x144 half float), up to 3 steps of 1/60 s per frame' }] : []),
+      { name: 'palette field', material: this.fieldMat, geometry: 'fullscreen quad', into: 'field (1/4 size, mip-mapped)' },
+      { name: 'far bubbles (z < -1)', material: this.swarm.far.material, geometry: this.swarm.far.geometry.userData.desc, into: 'behind (1/2 size, mip-mapped; starts as a copy of field), then again into scene' },
+      { name: 'near bubbles (refract everything behind them)', material: this.swarm.near.material, geometry: this.swarm.near.geometry.userData.desc, into: 'scene (HDR, 4x MSAA)' },
+      { name: 'pop spray', material: this.sprayMat, geometry: '192 points', into: 'scene (HDR, 4x MSAA)' });
+  }
+  onParam(key, v) { if (key === 'count') this.swarm.setCount(v); if (key === 'minScale') this.swarm.min = v; if (key === 'maxScale') this.swarm.maxScale = v; if (key === 'waves' && this.water) this.U.u_rippleAmt.value = v; }
+  onResize(w, h) { this.U.u_pxPerUnit.value = h * this.scale * this.renderer.getPixelRatio() / (2 * Math.tan(this.camera.fov * Math.PI / 360)); }
+  sizeTargets() { super.sizeTargets(); if (this.ready) this.onResize(0, this.holder.clientHeight); }
+  splash(p, radius, strength) { const c = p.clone().project(this.camera); this.drops.push([c.x * .5 + .5, c.y * .5 + .5, radius, strength]); }
+  burst(b) {
+    const r = this.swarm.radius(b), n = Math.round(clamp(10 + r * 34, 10, 34)), P = this.spray.geometry.attributes.position, L = this.spray.geometry.attributes.a_life;
+    b.pop = .001;
+    for (let k = 0; k < n; k++) {
+      const i = this.sprayI++ % this.sprayN, d = V3(Math.random() - .5, Math.random() - .5, Math.random() - .5).normalize(), s = (1.1 + Math.random() * 2.6) * (.6 + r);
+      P.setXYZ(i, b.p.x + d.x * r, b.p.y + d.y * r, b.p.z + d.z * r); L.setXY(i, 1, (.03 + Math.random() * .06) * (.6 + r));
+      this.sprayV.set([d.x * s + b.v.x * .4, d.y * s + b.v.y * .4, d.z * s], i * 3);
+    }
+    this.swarm.shock(b.p, 1.8 * this.params.cursorForce * (.5 + r), 1.3 + r * 1.6);
+    this.splash(b.p, .025 + r * .03, .5);
+  }
+  onDown(ray) { const b = this.swarm.pick(ray); this.gathering = !b; if (b && this.params.popOnClick) this.burst(b); }
+  onUp(ray) {
+    if (!this.gathering) return; this.gathering = false;
+    const at = ray.o.clone().addScaledVector(ray.d, (0 - ray.o.z) / ray.d.z), k = clamp(.6 + this.pointer.held * 1.6, 0, 2.4);
+    this.swarm.shock(at, 2.6 * k * this.params.cursorForce, 2.6); this.splash(at, .05, .45 + .2 * k);
+  }
+  stepWater(dt) {
+    if (!this.water) return;
+    this.waterClock = Math.min(this.waterClock + dt, 3 / 60);
+    const u = this.waterMat.uniforms, x = this.pointer.pos.x * .5 + .5, y = this.pointer.pos.y * .5 + .5, steps = Math.floor(this.waterClock * 60 + 1e-6);
+    if (!steps) return;
+    const moved = Math.hypot((x - this.seg[0]) * this.camera.aspect, y - this.seg[1]);
+    for (let s = 0; s < steps; s++) {
+      u.u_seg.value.set(lerp(this.seg[0], x, s / steps), lerp(this.seg[1], y, s / steps), lerp(this.seg[0], x, (s + 1) / steps), lerp(this.seg[1], y, (s + 1) / steps));
+      u.u_segAmt.value = this.pointer.active * clamp(moved / steps * 9, 0, .16);
+      u.u_drops.value.forEach((v, i) => { const d = s === 0 && this.drops[i]; d ? v.fromArray(d) : v.set(0, 0, 1, 0); });
+      if (s === 0) this.drops.splice(0, 4);
+      u.u_prev.value = this.water[0].texture; this.blit(this.waterMat, this.water[1]); this.water.reverse();
+    }
+    this.seg = [x, y]; this.waterClock -= steps / 60;
+    this.U.u_waterTex.value = this.water[0].texture;
+  }
+  tick(dt) {
+    const P = this.params;
+    const hovered = P.popOnClick && this.pointer.inside && !this.pointer.down ? this.swarm.pick(this.pointer.ray(this.pointer.raw)) : null;
+    this.holder.style.cursor = hovered ? 'pointer' : '';
+    this.swarm.step(dt, { hovered, speed: P.speed, force: P.cursorForce, reach: P.cursorReach, swirl: P.swirl, active: this.pointer.active, ray: this.pointer.ray(), vel: this.pointer.vel, gather: this.gathering && this.pointer.down && this.pointer.held > .12 });
+    this.swarm.write();
+    const pos = this.spray.geometry.attributes.position, life = this.spray.geometry.attributes.a_life, v = this.sprayV, drag = Math.exp(-2.6 * dt);
+    for (let i = 0; i < this.sprayN; i++) {
+      if (life.getX(i) <= 0) continue;
+      v[i*3] *= drag; v[i*3+1] = v[i*3+1] * drag - 2.4 * dt; v[i*3+2] *= drag;
+      pos.setXYZ(i, pos.getX(i) + v[i*3] * dt, pos.getY(i) + v[i*3+1] * dt, pos.getZ(i) + v[i*3+2] * dt); life.setX(i, life.getX(i) - dt * 1.35);
+    }
+    pos.needsUpdate = life.needsUpdate = true;
+    this.stepWater(dt);
+  }
+  draw() {
+    this.blit(this.fieldMat, this.fieldRT);
+    this.camera.layers.set(1); this.renderer.setRenderTarget(this.behindRT); this.renderer.clear(); this.renderer.render(this.scene, this.camera);
+    this.drawMain();
+  }
+  getState() { return { ...super.getState(), bubbles: this.swarm.getState() }; }
+  setState(s) { super.setState(s); this.seg = [s.pointer.x * .5 + .5, s.pointer.y * .5 + .5]; this.swarm.setState(s.bubbles); }
+}
+Object.assign(BubblesScene, {
+  id: 'bubbles', title: 'Bubble Field', cameraZ: 14, lampZ: 6,
+  interaction: 'The cursor parts the bubbles along its whole depth, drags them in its wake and makes them wobble. Click a bubble to pop it (spray, shockwave, ripple). Press and hold on empty space to gather bubbles, release to fling them. Cursor motion leaves waves in the backdrop, which the bubbles refract.',
+  schema: [
+    { section: 'field' },
+    range('count', 'count', 1, 200, 1, 70, { integer: true }), range('speed', 'fall speed', -6, 6, 0.01, .55, { help: 'negative rises' }),
+    range('minScale', 'min scale', 0.01, 1, 0.01, .15), range('maxScale', 'max scale', 0.5, 4, 0.01, 2.6),
+    range('flow', 'backdrop flow', 0, 5, 0.01, 1),
+    { section: 'material' },
+    range('ior', 'refraction ior', 1, 1.6, 0.001, 1.12), range('blur', 'blur', 0, 0.6, 0.005, .02), range('dispersion', 'dispersion', 0, 0.06, 0.001, .012),
+    range('amp1', 'surface noise amp', 0, 6, 0.05, 1), range('film', 'iridescence', 0, 1, 0.01, .6), range('rim', 'rim', 0, 1.5, 0.01, .75), color('refColor', 'fresnel rim', '#ffffff'),
+    { section: 'cursor' },
+    range('cursorForce', 'push / pull', -2, 2, 0.01, 1, { help: 'negative attracts' }), range('cursorReach', 'reach', 0.2, 4, 0.01, 1.45), range('swirl', 'swirl', -2, 2, 0.01, .35),
+    range('waves', 'water ripples', 0, 3, 0.01, 1), toggle('popOnClick', 'click pops bubbles', true),
+    ...lampSchema(1, '#f4f8ff'), ...parallaxSchema(.7, .05),
+    ...paletteSchema(1), ...finish({ bloom: .45 }),
+  ],
+});
+
+/* ---------------- 03 NOISE LAB ---------------- */
+const GRABS = [0, 1, 2];
+class NoiseScene extends BlobScene {
+  build() {
+    Object.assign(this.U, this.blobUniforms(), { u_baseColor: { value: new THREE.Color() }, u_refColor: { value: new THREE.Color() }, u_metal: { value: 1 }, u_gloss: { value: 1 }, u_rim: { value: 1 }, u_contour: { value: 0 }, u_grabSize: { value: 1 }, u_wrinkle: { value: 1 },
+      u_bgColor: { value: new THREE.Color() }, u_halo: { value: new THREE.Color() }, u_haloAmt: { value: 1 } });
+    this.haloMat = this.fullscreen(HALO_FS); this.backdropMesh(this.haloMat, 2);
+    this.blobMat = this.material(BLOB_VS, NOISE_FS, {
+      u_grabA: { value: GRABS.map(() => new THREE.Vector4()) }, u_grabP: { value: GRABS.map(() => V3()) }, u_grabB: { value: GRABS.map(() => V3()) },
+    }, { extensions: { derivatives: true }, defines: { STRETCH: 1 } });
+    this.grabs = GRABS.map(() => this.newGrab()); this.held = null; this.tilt = new THREE.Quaternion();
+    this.buildBlob(this.blobMat, this.params.detail);
+    this.passes.push({ name: 'halo backdrop', material: this.haloMat, geometry: 'fullscreen quad', into: 'scene (HDR, 4x MSAA)' },
+      { name: 'noise blob', material: this.blobMat, geometry: () => this.ball.geometry.userData.desc, into: 'scene (HDR, 4x MSAA)' });
+  }
+  onParam(key, v, initial) {
+    if (key === 'detail' && !initial) { this.ball.geometry.dispose(); this.ball.geometry = icosphere(RADIUS, v); }
+    if (key === 'refColor') this.U.u_halo.value.copy(linear(v)).multiplyScalar(.6);
+  }
+  /* ---- stretch: grab the skin, pull it out to the cursor, let it snap back ---- */
+  newGrab() { return { on: false, a: V3(0, 0, 1), dir: V3(0, 0, 1), slip: V3(), tip: [0, 1, 2].map(() => ({ x: 0, v: 0 })), body: [0, 1, 2].map(() => ({ x: 0, v: 0 })) }; }
+  onDown(ray) {
+    const p = this.probe(ray), c = this.rig.position, rest = p.dir.clone().multiplyScalar(RADIUS).add(c);
+    const at = ray.o.clone().addScaledVector(ray.d, (rest.z - ray.o.z) / ray.d.z);
+    if (!p.on && at.distanceTo(rest) > RADIUS * .2) return;                    // noise bulges a little past the sphere
+    const size = g => g.on ? Math.hypot(...g.tip.map(s => s.x)) + 1e-3 : 0;
+    const g = this.grabs.reduce((m, x) => size(x) < size(m) ? x : m);           // free slot, or the calmest one
+    Object.assign(g, this.newGrab(), { on: true, dir: p.dir.clone(), slip: rest.sub(at) });
+    g.a.copy(p.dir).applyQuaternion(this.rig.quaternion.clone().invert());
+    this.held = g;
+  }
+  onUp() {
+    const g = this.held; if (!g) return; this.held = null;
+    const len = Math.hypot(...g.tip.map(s => s.x)), dir = g.a.clone().applyQuaternion(this.rig.quaternion);
+    g.tip.forEach(s => { s.v -= s.x * 7 * this.params.snap; });                  // stored tension lets go at once
+    this.ripple(dir, (len < .25 ? .9 : .3) * this.params.ripple);                // a plain click is a poke
+    if (len >= .25) this.easeBack = 0;                                          // let the recoil play out before hovering dents it again
+    if (len > .8) this.ripple(dir.negate(), clamp(len * .15, 0, .45) * this.params.ripple);
+  }
+  tickStretch(dt) {
+    const P = this.params, q = this.rig.quaternion, h = this.held, goal = new THREE.Quaternion(), ray = this.pointer.ray(this.pointer.raw), want = V3();
+    const onPlane = z => ray.o.clone().addScaledVector(ray.d, (z - ray.o.z) / ray.d.z).add(h.slip);
+    let lift = 0; if (!h && this.easeBack !== undefined) this.easeBack = Math.min(1, this.easeBack + dt / 1.6);
+    if (h) {                                                                    // dragging inward turns the grabbed side to face you
+      const out = V3(h.dir.x, h.dir.y, 0);
+      if (out.length() > .05) {
+        out.normalize(); const rest = h.dir.clone().multiplyScalar(RADIUS).add(this.rig.position), inward = -onPlane(rest.z).sub(rest).dot(out) / RADIUS;
+        if (inward > 0) { const ang = Math.min(Math.acos(clamp(h.dir.z, -1, 1)) + .1, 2 * inward); goal.setFromAxisAngle(out.cross(V3(0, 0, 1)).normalize(), ang); lift = .15 * ang * RADIUS; }
+      }
+    }
+    const before = this.tilt.clone().invert(); this.tilt.slerp(goal, 1 - Math.pow(h ? .9 : .95, dt * 60)); q.premultiply(before.premultiply(this.tilt)).normalize();
+    const inv = q.clone().invert(), lean = V3();
+    if (h) {
+      const rest = h.a.clone().applyQuaternion(q).multiplyScalar(RADIUS).add(this.rig.position);
+      want.copy(onPlane(rest.z + lift)).sub(rest);
+      const l = want.length(), soft = 3.2; if (l > soft) want.multiplyScalar((soft + 2.2 * Math.tanh((l - soft) / 2.2)) / l);   // skin gets stiffer near its limit
+      want.applyQuaternion(inv);
+    }
+    // after letting go the skin whips home in ~0.2 s, then rides on the body, which sways slowly for a second or two
+    const wt = 13 * P.snap, wb = 5.4 * P.snap, zt = lerp(.95, .33, P.wobble), zb = lerp(.45, .05, P.wobble), U = this.blobMat.uniforms;
+    this.grabs.forEach((g, i) => {
+      if (g.on) {
+        const f = g === h, kt = f ? 420 : wt * wt, ct = f ? 34 : 2 * zt * wt, kb = f ? 180 : wb * wb, cb = f ? 14 : 2 * zb * wb;
+        let energy = 0;
+        ['x', 'y', 'z'].forEach((ax, j) => {
+          spring(g.body[j], f ? want[ax] * .30 : 0, kb, cb, dt); spring(g.tip[j], f ? want[ax] : g.body[j].x * .88, kt, ct, dt);
+          energy += Math.abs(g.tip[j].x) + Math.abs(g.body[j].x) + (Math.abs(g.tip[j].v) + Math.abs(g.body[j].v)) * .05;
+        });
+        if (!f && energy < .012) g.on = false;
+        lean.x += g.body[0].x; lean.y += g.body[1].x; lean.z += g.body[2].x;
+      }
+      U.u_grabA.value[i].set(g.a.x, g.a.y, g.a.z, g.on ? 1 : 0);
+      U.u_grabP.value[i].set(g.tip[0].x, g.tip[1].x, g.tip[2].x); U.u_grabB.value[i].set(g.body[0].x, g.body[1].x, g.body[2].x);
+    });
+    const l = lean.length();                                                    // the whole body lengthens along the pull and thins across it
+    if (l > .01) { lean.divideScalar(l); this.U.u_stretch.value.set(lean.x, lean.y, lean.z, clamp(l * .13, 0, .17)); }
+    if (h) this.holder.style.cursor = 'grabbing';
+  }
+  tick(dt) {
+    this.tickBlob(dt, this.params.autoRotate && !this.held ? .1 : 0); this.tickStretch(dt);
+    this.U.u_excite.value = this.params.exciteAmt * this.params.amp1 * this.pointer.active * clamp(Math.abs(this.press.x) * 1.2, 0, 1.4);
+  }
+  draw() { this.drawMain(); }
+  getState() { return { ...super.getState(), u_excite: this.U.u_excite.value, tilt: this.tilt.toArray(),
+    grabs: this.grabs.filter(g => g.on).map(g => [...g.a.toArray(), ...g.tip.map(s => s.x), ...g.body.map(s => s.x), ...g.tip.map(s => s.v), ...g.body.map(s => s.v)]) }; }
+  setState(s) {
+    super.setState(s); this.U.u_excite.value = s.u_excite; this.held = null; if (s.tilt) this.tilt.fromArray(s.tilt);
+    const U = this.blobMat.uniforms;                                            // an export made mid-wobble carries on wobbling
+    this.grabs = GRABS.map(i => {
+      const g = this.newGrab(), a = (s.grabs || [])[i];
+      if (a) { g.on = true; g.a.fromArray(a); [0, 1, 2].forEach(j => { g.tip[j] = { x: a[3 + j], v: a[9 + j] }; g.body[j] = { x: a[6 + j], v: a[12 + j] }; }); }
+      U.u_grabA.value[i].set(g.a.x, g.a.y, g.a.z, g.on ? 1 : 0); U.u_grabP.value[i].set(...g.tip.map(s => s.x)); U.u_grabB.value[i].set(...g.body.map(s => s.x));
+      return g;
+    });
+  }
+}
+Object.assign(NoiseScene, {
+  id: 'noise', title: 'Noise Lab', cameraZ: 12, fit: 3.3, lampZ: 4.8,
+  interaction: 'Click and drag stretches the surface like rubber skin: the grabbed point follows the cursor, folds fan out from it, dragging inward tilts the body, and letting go snaps it back with a wobble. A plain click pokes it. Hovering dents it and stirs up a finer octave of noise.',
+  schema: [
+    { section: 'noise' },
+    range('amp1', 'amplitude', 0, 12, 0.05, 2.4), range('freq1', 'frequency', 0.05, 4, 0.01, .55), range('speed1', 'speed', 0, 40, 0.1, 9.18), range('detail', 'mesh detail', 2, 64, 1, 54, { integer: true }),
+    { section: 'material' },
+    range('metal', 'metal', 0, 1, 0.01, .9), range('gloss', 'gloss', 0, 1, 0.01, .86), range('contour', 'contour lines', 0, 1.5, 0.01, .12, { help: 'topographic lines of the displacement' }), range('rim', 'rim', 0, 1.5, 0.01, .55),
+    color('refColor', 'crest + rim colour', '#e8a33d'), color('baseColor', 'valley colour', '#1d2140'), color('bgColor', 'background', '#0d0d10'), range('haloAmt', 'backdrop glow', 0, 3, 0.01, .7),
+    { section: 'stretch (click + drag)' },
+    range('grabSize', 'skin grabbed', 0.4, 1.8, 0.01, 1.2, { help: 'small = pinch, large = the whole side comes along' }), range('wrinkle', 'wrinkles', 0, 3, 0.01, 1),
+    range('snap', 'snap back', 0.3, 2.5, 0.01, 1, { help: 'speed of the recoil' }), range('wobble', 'wobble', 0, 1, 0.01, .6, { help: 'how long it jiggles after letting go' }),
+    { section: 'cursor' }, range('exciteAmt', 'noise under cursor', 0, 3, 0.01, .45), ...touchSchema({ touch: .8, size: .5, visc: .3 }), ...lampSchema(1), ...parallaxSchema(1.2, .05), toggle('autoRotate', 'auto rotate', true),
+    ...finish({ bloom: .5 }),
+  ],
+});
+
+/* ---------------- 04 CAMERA PARALLAX ---------------- */
+class ParallaxScene extends SceneBase {
+  build() {
+    const COUNT = 35;
+    Object.assign(this.U, { u_occ: { value: Array.from({ length: COUNT }, () => new THREE.Vector4()) }, u_baseColor: { value: new THREE.Color() }, u_accent: { value: new THREE.Color() }, u_bgColor: { value: new THREE.Color() },
+      u_gloss: { value: .6 }, u_shadow: { value: 1 }, u_ao: { value: 1 }, u_hoverGlow: { value: 1 } });
+    this.blockMat = this.material(BLOCK_VS, BLOCK_FS);
+    const g = roundedBox(1, .13, 8);
+    g.setAttribute('a_info', new THREE.InstancedBufferAttribute(new Float32Array(COUNT * 3), 3));
+    this.mesh = new THREE.InstancedMesh(g, this.blockMat, COUNT); this.mesh.frustumCulled = false; this.mesh.layers.set(2); this.scene.add(this.mesh);
+    this.wall = new THREE.Mesh(new THREE.PlaneGeometry(44, 26, 150, 90), this.blockMat); this.wall.position.z = -7; this.wall.layers.set(2); this.scene.add(this.wall);
+    this.blocks = [];
+    for (let x = -3; x <= 3; x++) for (let y = -2; y <= 2; y++)
+      this.blocks.push({ gx: x, gy: y, depth: Math.random(), rx: Math.random(), ry: Math.random(), q: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.random(), Math.random(), 0)), off: [0, 1, 2].map(() => ({ x: 0, v: 0 })), glow: 0 });
+    this.passes.push({ name: 'blocks (instanced) and back wall (plane 44x26, 150x90 segments, at z = -7)', material: this.blockMat, geometry: g.userData.desc + ' x 35 instances', into: 'scene (HDR, 4x MSAA)' });
+  }
+  home(b, out) { return out.set(b.gx * this.params.spacing, b.gy * this.params.spacing, lerp(-4, 2, b.depth) * this.params.depth); }
+  onDown(ray) {
+    const at = ray.o.clone().addScaledVector(ray.d, -ray.o.z / ray.d.z), h = V3();
+    this.blocks.forEach(b => { const d = this.home(b, h).sub(at); d.z = 0; const l = d.length(), f = 9 * Math.exp(-l * l / 9) * this.params.push; if (l > .01) d.divideScalar(l); b.off[0].v += d.x * f; b.off[1].v += d.y * f; b.off[2].v -= f * .9; b.glow = Math.max(b.glow, Math.exp(-l * l / 5)); });
+  }
+  tick(dt) {
+    const P = this.params, ray = this.pointer.ray(), a = this.pointer.active, h = V3(), n = V3(), e = new THREE.Euler(), rest = new THREE.Quaternion(), face = new THREE.Quaternion(), m = new THREE.Matrix4(), up = V3(0, 1, 0), t = this.time * .00016 * P.drift;
+    this.blocks.forEach(b => {
+      this.home(b, h);
+      n.copy(h).sub(ray.o); const k = n.dot(ray.d); n.addScaledVector(ray.d, -k); const d = n.length(), f = Math.exp(-d * d / (P.reach * P.reach)) * a; if (d > .001) n.divideScalar(d);
+      const away = f * smooth(0, .5, d) * .75 * P.push;
+      spring(b.off[0], n.x * away, 60, 7, dt); spring(b.off[1], n.y * away, 60, 7, dt); spring(b.off[2], f * 1.25 * P.push, 60, 7, dt);
+      b.p = b.p || V3(); b.p.set(h.x + b.off[0].x, h.y + b.off[1].x, h.z + b.off[2].x);
+      rest.setFromEuler(e.set(b.rx + t * (1 + b.ry), b.ry + t * (1.4 + b.rx), 0));
+      m.lookAt(this.U.u_light.value, b.p, up); face.setFromRotationMatrix(m);         // turn a face toward the lamp
+      rest.slerp(face, clamp(f * 1.15 * P.turn, 0, 1)); b.q.slerp(rest, 1 - Math.exp(-7 * dt));
+      b.glow = damp(b.glow, f, f > b.glow ? 12 : 3, dt);
+    });
+    this.write();
+  }
+  write() {
+    const m = new THREE.Matrix4(), s = V3(), info = this.mesh.geometry.attributes.a_info;
+    this.blocks.forEach((b, i) => {
+      const k = this.params.size * (1 + b.glow * .08);
+      this.mesh.setMatrixAt(i, m.compose(b.p, b.q, s.set(k, k, k))); info.setXYZ(i, i === 17 ? 1 : 0, b.glow, i); this.U.u_occ.value[i].set(b.p.x, b.p.y, b.p.z, k * .62);
+    });
+    this.mesh.instanceMatrix.needsUpdate = info.needsUpdate = true;
+  }
+  draw() { this.drawMain(); }
+  getState() { return { ...super.getState(), blocks: this.blocks.map(b => [b.gx, b.gy, b.depth, b.rx, b.ry, ...b.q.toArray(), ...(b.p || V3()).toArray(), ...b.off.map(o => o.x), ...b.off.map(o => o.v), b.glow]) }; }
+  setState(s) {
+    super.setState(s);
+    this.blocks = s.blocks.map(a => ({ gx: a[0], gy: a[1], depth: a[2], rx: a[3], ry: a[4], q: new THREE.Quaternion(a[5], a[6], a[7], a[8]), p: V3(a[9], a[10], a[11]), off: [0, 1, 2].map(i => ({ x: a[12 + i], v: a[15 + i] })), glow: a[18] }));
+    this.write();
+  }
+}
+Object.assign(ParallaxScene, {
+  id: 'parallax', title: 'Camera Parallax', cameraZ: 16, lampZ: 5,
+  interaction: 'The camera eases toward the cursor and always looks at the origin. A lamp under the cursor casts soft shadows on the blocks and the wall. Blocks near the cursor rise, part and turn to face it; click sends a shockwave through the grid.',
+  schema: [
+    { section: 'camera' }, ...parallaxSchema(3.2, .04),
+    { section: 'grid' },
+    range('size', 'block size', 0.2, 1.8, 0.01, .95), range('spacing', 'spacing', 1, 3.5, 0.01, 2), range('depth', 'depth spread', 0, 2, 0.01, 1), range('drift', 'idle rotation', 0, 6, 0.01, 1),
+    { section: 'material' },
+    color('accent', 'centre block', '#e8a33d'), color('baseColor', 'blocks', '#3a3b48'), color('bgColor', 'background', '#121217'), range('gloss', 'gloss', 0, 1, 0.01, .72), range('shadow', 'shadows', 0, 1, 0.01, .9), range('ao', 'ambient occlusion', 0, 1, 0.01, .8),
+    { section: 'cursor' },
+    range('push', 'push', 0, 3, 0.01, 1), range('reach', 'reach', 0.5, 6, 0.01, 2.1), range('turn', 'turn to cursor', 0, 1, 0.01, .9), range('hoverGlow', 'hover glow', 0, 3, 0.01, .8), ...lampSchema(1.3),
+    ...finish({ bloom: .5 }),
+  ],
+});
+
+/* ================================================================
+   PUBLIC API
+================================================================ */
+const scenes = { ball: BallScene, bubbles: BubblesScene, noise: NoiseScene, parallax: ParallaxScene };
+/* el: element or selector with a size. opts: { params, state, quality: 'auto' | 0.5..1, onVisible } */
+function mount(el, id, opts = {}) {
+  const holder = typeof el === 'string' ? document.querySelector(el) : el;
+  const fx = new scenes[id](holder, opts);
+  fx.io = new IntersectionObserver(es => { const v = es[es.length - 1].isIntersecting; fx.setVisible(v); opts.onVisible && opts.onVisible(v); }, { threshold: 0.05 });
+  fx.io.observe(holder);
+  fx.ro = new ResizeObserver(() => { fx.resize(); if (!fx.visible) return; fx.step(0); }); fx.ro.observe(holder);
+  const dispose = fx.dispose.bind(fx); fx.dispose = () => { fx.io.disconnect(); fx.ro.disconnect(); dispose(); };
+  return fx;
+}
+return { mount, scenes, palettes: PALETTES, styles: STYLES, stateLayout: { bubbles: BUBBLE_ROW, ripples: ['x', 'y', 'z', 'ageSeconds (-1 = free)', 'amplitude'], grabs: ['anchorX', 'anchorY', 'anchorZ', 'tipX', 'tipY', 'tipZ', 'bodyX', 'bodyY', 'bodyZ', 'tipVelX', 'tipVelY', 'tipVelZ', 'bodyVelX', 'bodyVelY', 'bodyVelZ'], blocks: ['gridX', 'gridY', 'depth 0..1', 'restRotX', 'restRotY', 'qx', 'qy', 'qz', 'qw', 'x', 'y', 'z', 'offX', 'offY', 'offZ', 'velX', 'velY', 'velZ', 'glow'] } };
+})();
+</script>
+<script>
+/* ================================================================
+   PAGE — mounts the four scenes and builds the dev panel from each
+   scene's schema, so a parameter added there shows up here and in
+   the JSON export without further wiring.
+================================================================ */
+const scenes = {}, panelBody = document.getElementById('panel-body'), $ = (s, r = document) => r.querySelector(s);
+
+document.querySelectorAll('section.fx').forEach(sec => {
+  const id = sec.dataset.scene, holder = $('.gl-holder', sec);
+  try {
+    scenes[id] = ShaderEngine.mount(holder, id, { onVisible: v => { const g = $(`.grp[data-for="${id}"]`); if (g) g.classList.toggle('live', v); } });
+  } catch (err) {
+    console.error(err);
+    holder.innerHTML = '<p class="gl-error">This shader needs WebGL2, which this browser or GPU did not provide.</p>';
+  }
+});
+
+/* ---------------- hero buttons ---------------- */
+let texIndex = 0;
+const actions = {
+  'pulse-cw': () => scenes.ball.pulse(true),
+  'pulse-ccw': () => scenes.ball.pulse(false),
+  'next-tex': () => { texIndex = (texIndex + 1) % ShaderEngine.palettes.length; scenes.ball.swapPalette(texIndex); scenes.ball.pulse(true); syncPanel('ball'); },
+};
+document.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => scenes.ball && actions[b.dataset.act]()));
+
+/* ---------------- fps ---------------- */
+let fpsThen = performance.now();
+setInterval(() => {
+  const now = performance.now(), list = Object.values(scenes), n = list.reduce((s, f) => s + f.frames, 0);
+  list.forEach(f => { f.frames = 0; });
+  $('#fps').textContent = (n ? Math.round(n / ((now - fpsThen) / 1000)) : '—') + ' fps'; fpsThen = now;
+}, 1000);
+
+/* ---------------- dev panel ---------------- */
+function setParam(fx, key, value) {
+  fx.set(key, value);
+  if (key === 'style') fx.holder.parentNode.classList.toggle('on-paper', value === 'etch' || value === 'hatch');   // dark caption on paper
+}
+const inputs = {};       // inputs[scene][key] -> function that shows a value
+function el(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; }
+function buttons(parent, defs) {
+  const row = el('div', 'btn-row');
+  defs.forEach(([label, cb]) => { const b = el('button', 'btn'); b.type = 'button'; b.textContent = label; b.addEventListener('click', cb); row.appendChild(b); });
+  parent.appendChild(row);
+}
+function control(parent, fx, d) {
+  const id = `c-${fx.id}-${d.key}`, value = fx.params[d.key], tip = d.help ? ` title="${d.help}"` : '';
+  let show;
+  if (d.type === 'range') {
+    const box = el('div', 'ctl', `<label for="${id}"${tip}>${d.label}<output>${value}</output></label><input id="${id}" type="range" min="${d.min}" max="${d.max}" step="${d.step}" value="${value}">`);
+    const inp = $('input', box), out = $('output', box);
+    inp.addEventListener('input', () => { out.textContent = inp.value; setParam(fx, d.key, parseFloat(inp.value)); });
+    show = v => { inp.value = v; out.textContent = v; };
+    parent.appendChild(box);
+  } else {
+    const field = d.type === 'color' ? `<input id="${id}" type="color" value="${value}">`
+      : d.type === 'toggle' ? `<input id="${id}" type="checkbox" ${value ? 'checked' : ''}>`
+      : `<select id="${id}">${d.options.map(o => `<option${o === value ? ' selected' : ''}>${o}</option>`).join('')}</select>`;
+    const box = el('div', 'ctl-row', `<label class="lbl" for="${id}"${tip}>${d.label}</label>${field}`), inp = box.lastElementChild;
+    inp.addEventListener(d.type === 'color' ? 'input' : 'change', () => setParam(fx, d.key, d.type === 'toggle' ? inp.checked : inp.value));
+    show = v => { d.type === 'toggle' ? inp.checked = v : inp.value = v; };
+    parent.appendChild(box);
+  }
+  inputs[fx.id][d.key] = show;
+}
+function syncPanel(id) { Object.entries(inputs[id]).forEach(([k, show]) => show(scenes[id].params[k])); }
+
+const extras = {
+  ball: () => [['pulse ⟳', actions['pulse-cw']], ['pulse ⟲', actions['pulse-ccw']], ['swap texture', actions['next-tex']]],
+  bubbles: () => ShaderEngine.palettes.map((p, i) => [`bg ${i + 1}`, () => { scenes.bubbles.setPalette(i); syncPanel('bubbles'); }]),
+};
+Object.values(scenes).forEach((fx, i) => {
+  inputs[fx.id] = {};
+  const title = `0${i + 1} · ${fx.constructor.title}`, g = el('div', 'grp' + (i === 0 ? ' open' : ''), `<button type="button" class="grp-head"><span>${title}</span><span class="dot"></span></button><div class="grp-body"></div>`);
+  g.dataset.for = fx.id;
+  $('.grp-head', g).addEventListener('click', () => g.classList.toggle('open'));
+  panelBody.appendChild(g);
+  const body = $('.grp-body', g);
+  if (extras[fx.id]) buttons(body, extras[fx.id]());
+  fx.schema.forEach(d => d.section ? body.appendChild(el('h3', 'sec', d.section)) : control(body, fx, d));
+  buttons(body, [['export only this shader', () => exportJSON([fx.id])]]);
+});
+
+/* panel collapse */
+const panel = $('#panel');
+$('#panel-toggle').addEventListener('click', () => panel.classList.toggle('collapsed'));
+if (window.innerWidth < 900) panel.classList.add('collapsed');
+
+/* ================================================================
+   EXPORT JSON — a snapshot of the page that an LLM (or a person) can
+   turn into a working shader without having seen this page.
+================================================================ */
+const THREE_URL = $('#three-js').src;
+const tidy = v => typeof v === 'number' ? +v.toPrecision(7) : Array.isArray(v) ? v.map(tidy) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, tidy(x)])) : v;
+
+function uniformValue(v) {
+  if (v === null || v === undefined) return null;
+  if (v.isTexture) return `<texture: ${v.name}>`;
+  if (Array.isArray(v)) return v.map(uniformValue);
+  return v.toArray ? tidy(v.toArray()) : tidy(v);
+}
+/* the uniforms a pass really declares, with GLSL type and live value */
+function describePass(p) {
+  const m = p.material, src = m.vertexShader + m.fragmentShader, uniforms = {};
+  for (const [, type, names] of src.matchAll(/uniform\s+(\w+)\s+([^;]+);/g))
+    names.split(',').forEach(n => { const [, name, size] = n.trim().match(/^(\w+)(\[\w+\])?/); uniforms[name] = { type: type + (size || ''), value: type === 'sampler2D' && !(m.uniforms[name] && m.uniforms[name].value) ? '<no texture: not sampled in this scene>' : uniformValue(m.uniforms[name] && m.uniforms[name].value) }; });
+  return { name: p.name, drawsInto: p.into, geometry: typeof p.geometry === 'function' ? p.geometry() : p.geometry, ...(Object.keys(m.defines || {}).length ? { defines: m.defines } : {}), uniforms, vertexShader: m.vertexShader.trim(), fragmentShader: m.fragmentShader.trim() };
+}
+function describeShader(fx) {
+  const C = fx.constructor, sec = $(`section[data-scene="${fx.id}"]`), controls = {}, changed = {};
+  fx.schema.forEach(d => {
+    if (!d.key) return;
+    const { key, default: def, ...rest } = d; controls[key] = { ...rest, default: def };
+    if (fx.params[key] !== def) changed[key] = { default: def, now: fx.params[key] };
+  });
+  return {
+    id: fx.id, title: C.title, whatItDoes: $('.caption p', sec).textContent.trim(), interaction: C.interaction,
+    changedFromDefault: changed,
+    config: { params: { ...fx.params }, state: tidy(fx.getState()) },
+    controls,
+    camera: { type: 'perspective', fov: fx.camera.fov, near: fx.camera.near, far: fx.camera.far, restPosition: fx.camHome.toArray(), lookAt: [0, 0, 0] },
+    caption: { eyebrow: $('.eyebrow', sec).textContent.trim(), heading: $('h2', sec).textContent.trim(), buttons: [...sec.querySelectorAll('[data-act]')].map(b => b.textContent.trim()) },
+    renderedAt: { cssWidth: fx.holder.clientWidth, cssHeight: fx.holder.clientHeight, pixelRatio: fx.renderer.getPixelRatio(), internalScale: +fx.scale.toFixed(3) },
+    passes: fx.passes.map(describePass),
+  };
+}
+function buildExport(ids = Object.keys(scenes)) {
+  const first = ids[0];
+  return {
+    format: 'shader-playground-export', version: 1, exportedAt: new Date().toISOString(),
+    howToUse: {
+      summary: 'Everything needed to reproduce the shader(s) exactly as they looked at export time. engine.source is the real running code, not a description. You do not have to read it: write it to a file and call mount().',
+      whatToRead: 'For most jobs: this section, then shaders[].config.params and shaders[].controls. Skip config.state, passes and engine.source unless you are porting or changing the shader code itself.',
+      steps: [
+        'Write engine.source to shader-engine.js, e.g.  jq -r .engine.source export.json > shader-engine.js',
+        `Load three.js r128 first (${THREE_URL}), then shader-engine.js. No other dependency, no image files.`,
+        'Give a container element a size, then call ShaderEngine.mount(element, shader.id, shader.config). A complete page is in howToUse.example.html.',
+        'To customise, edit config.params. Every key is documented under controls (type, min, max, default). At runtime use fx.set(key, value).',
+        'Drop config.state for a fresh start with new random positions; keep it to resume the exact captured moment.',
+      ],
+      example: { html: [
+        '<!doctype html>', '<html><body style="margin:0;background:#0d0d10">', '<div id="fx" style="width:100%;height:100vh"></div>',
+        `<script src="${THREE_URL}"><\/script>`, '<script src="shader-engine.js"><\/script>', '<script type="module">',
+        "  const data = await (await fetch('export.json')).json();", `  const shader = data.shaders.find(s => s.id === '${first}');`,
+        "  const fx = ShaderEngine.mount('#fx', shader.id, shader.config);", '<\/script>', '</body></html>', ''].join('\n') },
+      api: { 'mount(el, id, { params, state, quality, onVisible })': 'returns fx. quality: "auto" (default) lowers internal resolution on slow GPUs, or a fixed 0.5..1', 'fx.set(key, value)': 'change one parameter live', 'fx.setPalette(0..3)': 'ball and bubbles', 'fx.pulse(clockwise)': 'ball only', 'fx.dispose()': 'remove everything' },
+      portingToAnotherStack: 'Use shaders[].passes: complete GLSL for each pass in draw order, with uniform types and live values. The GLSL targets WebGL2 through THREE.ShaderMaterial, which supplies position/uv/normal, the matrices, cameraPosition, gl_FragColor and texture2D. Cursor springs, bubble motion and water steps are JavaScript: see the matching class in engine.source.',
+      notes: ['Colours in params are sRGB hex; colour uniforms are linear RGB, except u_ink and u_paper (sRGB).', 'Scene alpha is not opacity: it stores a surface id that the drawn styles outline.', 'Not captured because they fade within seconds: water ripples, pop spray and a pulse in progress.', 'Mark any UI that floats over a shader with data-no-pointer so the shader ignores the cursor there.'],
+      stateLayout: ShaderEngine.stateLayout,
+    },
+    page: { title: document.title, viewport: { width: window.innerWidth, height: window.innerHeight, devicePixelRatio: window.devicePixelRatio }, palettes: ShaderEngine.palettes },
+    shaders: ids.map(id => describeShader(scenes[id])),
+    engine: { language: 'javascript', global: 'ShaderEngine', dependencies: [{ name: 'three', revision: THREE.REVISION, url: THREE_URL }], source: $('#shader-engine').textContent.trim() + '\n' },
+  };
+}
+/* indent like JSON.stringify, but keep lists of plain values on one line */
+const stringify = data => JSON.stringify(data, null, 2).replace(/\[\n\s+(?:(?:-?[\d.e+-]+|"(?:[^"\\]|\\.)*"|null|true|false),?\n\s+)+\]/g, m => m.length < 400 ? m.replace(/\n\s+/g, ' ') : m);
+
+function exportJSON(ids) {
+  const status = $('#export-status'), stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+  try {
+    const blob = new Blob([stringify(buildExport(ids))], { type: 'application/json' }), a = el('a');
+    a.href = URL.createObjectURL(blob); a.download = `shader-${ids && ids.length === 1 ? ids[0] : 'playground'}-${stamp}.json`;
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    status.textContent = `saved ${a.download} (${Math.round(blob.size / 1024)} KB)`;
+  } catch (err) { console.error(err); status.textContent = `export failed: ${err.message}`; }
+}
+$('#export-json').addEventListener('click', () => exportJSON());
+</script>
+</body>
+</html>

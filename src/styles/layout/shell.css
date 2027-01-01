@@ -1,0 +1,52 @@
+/* Library, stage, settings. On small screens the stage sits on top and one panel at a time below it. */
+.shell {
+  display: grid;
+  grid-template: 'library stage settings' minmax(0, 1fr) / var(--library-width) minmax(0, 1fr) var(--settings-width);
+  height: 100vh;
+  height: 100dvh;
+}
+.panel-library {
+  grid-area: library;
+}
+.stage {
+  grid-area: stage;
+}
+.panel-settings {
+  grid-area: settings;
+}
+.side-switch {
+  display: none;
+}
+.shell.is-full {
+  grid-template: 'stage' minmax(0, 1fr) / minmax(0, 1fr);
+}
+.shell.is-full :is(.panel, .side-switch) {
+  display: none;
+}
+
+@media (max-width: 1100px) and (min-width: 821px) {
+  :root {
+    --library-width: 232px;
+    --settings-width: 288px;
+  }
+}
+@media (max-width: 820px) {
+  .shell {
+    grid-template:
+      'stage' minmax(0, 52fr)
+      'switch' auto
+      'panel' minmax(0, 48fr) / minmax(0, 1fr);
+  }
+  .panel {
+    grid-area: panel;
+  }
+  .side-switch {
+    grid-area: switch;
+    display: flex;
+    background: var(--shell);
+  }
+  .shell[data-side='library'] .panel-settings,
+  .shell[data-side='settings'] .panel-library {
+    display: none;
+  }
+}

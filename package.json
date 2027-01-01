@@ -1,0 +1,19 @@
+{
+  "name": "shader-playground",
+  "version": "1.0.0",
+  "description": "A library of 3D models, shaders, bodies and finishes to mix, tune and export as JSON.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run build:runtime && vite build",
+    "build:runtime": "vite build --config vite.runtime.config.js",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "three": "0.128.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.6"
+  }
+}

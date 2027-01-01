@@ -1,0 +1,1732 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Shader Tester</title>
+    <style>
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            background-color: #111; font-family: monospace; overflow: hidden;
+        }
+        #webgl-canvas {
+            position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 0;
+        }
+        #control-panel {
+            position: absolute; top: 20px; left: 20px;
+            background: rgba(20, 25, 30, 0.95); border: 1px solid #3a4b5c;
+            color: #fff; padding: 15px; z-index: 10; border-radius: 8px;
+            width: 280px; box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+            display: flex; flex-direction: column; gap: 10px;
+            max-height: 90vh; overflow-y: auto;
+        }
+        /* Custom scrollbar for panel */
+        #control-panel::-webkit-scrollbar { width: 6px; }
+        #control-panel::-webkit-scrollbar-thumb { background: #3a4b5c; border-radius: 3px; }
+        
+        h2 { margin: 0 0 10px 0; font-size: 14px; color: #00aaff; text-transform: uppercase; }
+        h3 { margin: 5px 0 0 0; font-size: 12px; color: #ccff00; text-transform: uppercase; }
+        label { font-size: 11px; color: #a0b2c6; display: flex; flex-direction: column; gap: 4px; }
+        .val-readout { color: #00aaff; font-weight: bold; font-size: 12px; float: right; }
+        input[type="range"] { cursor: pointer; accent-color: #00aaff; }
+        input[type="file"], select, input[type="color"], input[type="number"] {
+            background: #11151a; color: #fff; border: 1px solid #3a4b5c;
+            padding: 5px; border-radius: 4px; font-family: monospace; cursor: pointer;
+        }
+        input[type="number"] { width: 62px; }
+        .color-row { display: flex; justify-content: space-between; align-items: center; flex-direction: row; }
+        hr { border: none; border-top: 1px solid #3a4b5c; margin: 5px 0; width: 100%; }
+        /* Hatch sketch (r3f-sketch-material port) controls */
+        #hatch-controls { flex-direction: column; gap: 8px; }
+        #hatch-controls details { border: 1px solid #3a4b5c; border-radius: 4px; padding: 4px 6px; display: flex; flex-direction: column; gap: 6px; }
+        #hatch-controls summary { cursor: pointer; font-size: 11px; color: #00aaff; text-transform: uppercase; user-select: none; }
+        .check-row { display: flex; flex-direction: row; justify-content: space-between; align-items: center; }
+        .check-row input { accent-color: #00aaff; }
+        .btn { background: #11151a; color: #fff; border: 1px solid #3a4b5c; padding: 6px; border-radius: 4px; font-family: monospace; cursor: pointer; font-size: 11px; }
+        .btn:hover { border-color: #00aaff; }
+        .btn-row { display: flex; gap: 6px; }
+        .btn-row .btn { flex: 1; }
+        /* Model position: turn / flip buttons per axis + height above the hatch ground */
+        #model-pose { border: 1px solid #3a4b5c; border-radius: 4px; padding: 4px 6px; }
+        #model-pose summary { cursor: pointer; font-size: 11px; color: #00aaff; text-transform: uppercase; user-select: none; }
+        .pose-body { display: flex; flex-direction: column; gap: 8px; padding: 8px 0 4px; }
+        .pose-row { display: grid; grid-template-columns: 58px repeat(3, 1fr); gap: 6px; align-items: center; font-size: 11px; color: #a0b2c6; }
+        .pose-row b { color: #ccff00; }
+        #loading-indicator, #export-status {
+            display: none; color: #ccff00; font-size: 12px; font-weight: bold; text-align: center;
+        }
+        /* Etch controls: effect groups (cloud noise / procedural grain) with on-off toggles */
+        #etch-controls { flex-direction: column; gap: 8px; }
+        .fx-group { border: 1px solid #3a4b5c; border-radius: 6px; padding: 8px; display: flex; flex-direction: column; gap: 8px; }
+        .fx-title { color: #00aaff; font-weight: bold; text-transform: uppercase; }
+        .fx-group.fx-off > label:not(.check-row) { opacity: 0.45; }
+        .fx-group.fx-off input[type="range"] { pointer-events: none; }
+        /* Slider currently driven by the cursor */
+        label.mouse-driven .val-readout { color: #ccff00; }
+        label.mouse-driven input[type="range"] { accent-color: #ccff00; pointer-events: none; opacity: 0.85; }
+        label.mouse-driven::after { content: "← mouse"; color: #ccff00; font-size: 9px; }
+        .hint { font-size: 9px; color: #5f7288; }
+        /* Mouse bindings panel */
+        #mouse-bindings { flex-direction: column; gap: 10px; }
+        .binding-box { border: 1px solid #3a4b5c; border-radius: 6px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+        .binding-box .axis-name { color: #ccff00; font-size: 11px; font-weight: bold; }
+        .binding-row { display: flex; gap: 6px; align-items: center; font-size: 10px; color: #a0b2c6; }
+        .binding-row select { flex: 1; min-width: 0; font-size: 10px; }   /* fits the longest target name in the 280px panel */
+        .binding-row .mini { display: flex; flex-direction: column; gap: 2px; }
+        .binding-row .mini.inline { flex-direction: row; align-items: center; gap: 3px; }
+        .binding-row .mini.grow { flex: 1; }
+        .binding-row input[type="checkbox"] { accent-color: #ccff00; cursor: pointer; }
+        .bind-slot { border-left: 2px solid #3a4b5c; padding-left: 6px; display: flex; flex-direction: column; gap: 4px; }
+        .slot-tag { color: #5f7288; font-size: 10px; font-weight: bold; }
+        .rest-row { font-size: 10px; color: #a0b2c6; display: flex; flex-direction: row; align-items: center; gap: 5px; }
+        .rest-row input { accent-color: #ccff00; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+    <div id="control-panel">
+        <h2>Shader Tester</h2>
+        
+        <label>Upload Model (.glb, .obj, .stl)
+            <input type="file" id="file-upload" accept=".glb,.gltf,.obj,.stl">
+        </label>
+        
+        <div id="loading-indicator">Loading model...</div>
+
+        <button class="btn" id="export-json" type="button">Export JSON</button>
+        <div id="export-status"></div>
+
+        <!-- Model position: turns the model about the scene's axes (around its own centre), in every shader mode.
+             The height slider only shows in the hatch modes — they are the ones with a ground. -->
+        <details id="model-pose" open>
+            <summary>Model Position</summary>
+            <div class="pose-body">
+                <label class="color-row">
+                    <span>Turn step</span>
+                    <select id="pose-step">
+                        <option value="90">90°</option>
+                        <option value="45">45°</option>
+                        <option value="15">15°</option>
+                        <option value="5">5°</option>
+                    </select>
+                </label>
+                <div class="pose-row" data-axis="x" title="Turn about the horizontal axis (left ↔ right): tips the model forwards / backwards">
+                    <span><b>X</b> tilt</span>
+                    <button class="btn" type="button" data-turn="-1"></button>
+                    <button class="btn" type="button" data-turn="1"></button>
+                    <button class="btn" type="button" data-turn="flip" title="Half turn about the horizontal axis: upside down">Flip</button>
+                </div>
+                <div class="pose-row" data-axis="y" title="Turn about the vertical axis (up ↕ down): spins the model on the ground">
+                    <span><b>Y</b> spin</span>
+                    <button class="btn" type="button" data-turn="-1"></button>
+                    <button class="btn" type="button" data-turn="1"></button>
+                    <button class="btn" type="button" data-turn="flip" title="Half turn about the vertical axis: faces the other way">Flip</button>
+                </div>
+                <div class="pose-row" data-axis="z" title="Turn about the depth axis (front ↔ back): rolls the model sideways">
+                    <span><b>Z</b> roll</span>
+                    <button class="btn" type="button" data-turn="-1"></button>
+                    <button class="btn" type="button" data-turn="1"></button>
+                    <button class="btn" type="button" data-turn="flip" title="Half turn about the depth axis: upside down, sideways">Flip</button>
+                </div>
+                <label id="pose-gap-row" style="display: none;">Height above ground <span class="val-readout"></span>
+                    <input type="range" id="pose-gap" min="0" max="4" step="0.05">
+                </label>
+                <button class="btn" id="pose-reset" type="button">Reset position</button>
+            </div>
+        </details>
+
+        <hr>
+
+        <label>Active Shader
+            <select id="shader-select">
+                <option value="toon">Toon Shader</option>
+                <option value="dot">Dot Shader</option>
+                <option value="sketch-cloud">Sketch — Cloud Noise</option>
+                <option value="sketch-grain">Sketch — Procedural Grain</option>
+                <option value="etch">Etch — Cloud + Grain</option>
+                <option value="hatch-ballpoint">Hatch — Ballpoint</option>
+                <option value="hatch-marker">Hatch — Marker</option>
+                <option value="hatch-pencil">Hatch — Pencil</option>
+                <option value="hatch-thinpen">Hatch — Thin Pen</option>
+            </select>
+        </label>
+
+        <div id="base-color-row">
+        <label class="color-row">
+            <span>Base Color (Fill)</span>
+            <input type="color" id="model-color" value="#ff0000">
+        </label>
+        </div>
+
+        <hr>
+        
+        <div id="toon-controls">
+            <label>Toon Steps <span id="val-toon-steps" class="val-readout">4.0</span>
+                <input type="range" id="s-toon-steps" min="1.0" max="10.0" step="1.0" value="4.0">
+            </label>
+        </div>
+
+        <div id="dot-controls" style="display: none;">
+            <label>Grid Step (Density) <span id="val-grid" class="val-readout">6.0</span>
+                <input type="range" id="s-grid" min="2.0" max="30.0" step="0.5" value="6.0">
+            </label>
+            <label>Dot Size Factor <span id="val-size" class="val-readout">0.60</span>
+                <input type="range" id="s-size" min="0.1" max="2.0" step="0.05" value="0.60">
+            </label>
+        </div>
+
+        <div id="sketch-controls" style="display: none;">
+            <label class="color-row">
+                <span>Line Colour</span>
+                <input type="color" id="s-lineColor" value="#090104">
+            </label>
+            <label>Edge Threshold <span id="val-edge" class="val-readout">0.10</span>
+                <input type="range" id="s-edge" min="0.01" max="1.0" step="0.01" value="0.10">
+            </label>
+            <label>Line Thickness <span id="val-thick" class="val-readout">4.1</span>
+                <input type="range" id="s-thick" min="0.5" max="8.0" step="0.1" value="4.1">
+            </label>
+            <div id="grain-wrap">
+                <label>Grain <span id="val-grain" class="val-readout">1.1</span>
+                    <input type="range" id="s-grain" min="0.0" max="10.0" step="0.1" value="1.1">
+                </label>
+            </div>
+            <div class="cloud-status" style="display:none; color:#ccff00; font-size:10px;">cloud-noise.png missing — using procedural fallback texture</div>
+        </div>
+
+        <!-- Etch: cloud-noise fuzz + procedural grain in one pass, each with its own on/off.
+             data-key = the key in ETCH_DEFAULTS (script); values are filled in from there. -->
+        <div id="etch-controls" style="display: none;">
+            <label class="color-row">
+                <span>Line Colour</span>
+                <input type="color" data-key="texTint">
+            </label>
+            <label class="color-row">
+                <span>Background Colour</span>
+                <input type="color" data-key="bgColour">
+            </label>
+            <label>Edge Threshold <span class="val-readout"></span>
+                <input type="range" data-key="texEdge" min="0.01" max="1.0" step="0.01">
+            </label>
+            <label>Line Thickness <span class="val-readout"></span>
+                <input type="range" data-key="texThickness" min="0.5" max="8.0" step="0.1">
+            </label>
+            <div class="fx-group">
+                <label class="check-row">
+                    <span class="fx-title">☁ Cloud Noise</span>
+                    <input type="checkbox" data-key="cloudOn">
+                </label>
+                <label>Fuzz (Cloud Texture) <span class="val-readout"></span>
+                    <input type="range" data-key="texFuzz" min="0.0" max="4.0" step="0.02">
+                </label>
+                <label>Noise Scale <span class="val-readout"></span>
+                    <input type="range" data-key="texScale" min="0.5" max="20.0" step="0.1">
+                </label>
+                <label>Flow (Noise Drift) <span class="val-readout"></span>
+                    <input type="range" data-key="texFlow" min="0.0" max="1.5" step="0.01">
+                </label>
+            </div>
+            <div class="fx-group">
+                <label class="check-row">
+                    <span class="fx-title">▦ Procedural Grain</span>
+                    <input type="checkbox" data-key="grainOn">
+                </label>
+                <label>Grain (Procedural) <span class="val-readout"></span>
+                    <input type="range" data-key="texGrain" min="0.0" max="10.0" step="0.05">
+                </label>
+            </div>
+            <label>Fill (Show Surface) <span class="val-readout"></span>
+                <input type="range" data-key="texFill" min="0.0" max="1.0" step="0.01">
+            </label>
+            <div class="cloud-status" style="display:none; color:#ccff00; font-size:10px;">cloud-noise.png missing — using procedural fallback texture</div>
+        </div>
+
+        <div id="hatch-controls" style="display: none;">
+            <div class="btn-row">
+                <button class="btn" id="h-wash" type="button">Wash out</button>
+                <button class="btn" id="h-redraw" type="button">Redraw</button>
+            </div>
+            <!-- parameter groups are generated from HATCH_UI in the script -->
+        </div>
+
+        <!-- Mouse bindings (etch + sketch modes); the Mouse X / Mouse Y boxes are built in the script -->
+        <div id="mouse-bindings" style="display: none;">
+            <hr>
+            <h3>Mouse Bindings</h3>
+            <label class="rest-row">
+                <input type="checkbox" id="bind-rest">
+                return to rest values when pointer leaves the window
+            </label>
+            <div class="hint">Two slots per axis — e.g. X → fuzz + model offset, Y → grain + a different movement. min/max can be a sub-range of the slider (portal cursorLo/Hi). Smooth 0.19 ≈ portal ease 0.81. The mouse only counts while it is over the canvas.</div>
+        </div>
+    </div>
+
+    <canvas id="webgl-canvas"></canvas>
+
+    <script src="https://unpkg.com/three@0.128.0/build/three.min.js"></script>
+    <script src="https://unpkg.com/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://unpkg.com/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+    <script src="https://unpkg.com/three@0.128.0/examples/js/loaders/OBJLoader.js"></script>
+    <script src="https://unpkg.com/three@0.128.0/examples/js/loaders/STLLoader.js"></script>
+    <script src="https://unpkg.com/three@0.128.0/examples/js/utils/BufferGeometryUtils.js"></script>
+    <script src="https://unpkg.com/three@0.128.0/examples/js/lines/LineSegmentsGeometry.js"></script>
+    <script src="https://unpkg.com/three@0.128.0/examples/js/lines/LineMaterial.js"></script>
+    <script src="https://unpkg.com/three@0.128.0/examples/js/lines/LineSegments2.js"></script>
+    <script src="https://unpkg.com/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+    <script src="https://unpkg.com/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+    <script src="https://unpkg.com/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+    <script src="https://unpkg.com/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+
+    <script>
+        // --- 1. Cloud Noise Texture (with procedural fallback) ---
+        function makeProceduralCloudTexture() {
+            const cv = document.createElement('canvas'); cv.width = cv.height = 256;
+            const cx = cv.getContext('2d'), img = cx.createImageData(256, 256);
+            for (let i = 0; i < img.data.length; i += 4) {
+                const v = Math.floor(Math.random() * 255);
+                img.data[i] = img.data[i+1] = img.data[i+2] = v; img.data[i+3] = 255;
+            }
+            cx.putImageData(img, 0, 0);
+            const t = new THREE.CanvasTexture(cv);
+            t.wrapS = t.wrapT = THREE.RepeatWrapping;
+            return t;
+        }
+        let texCloud = makeProceduralCloudTexture();   // start with fallback, swap in PNG when it lands
+        new THREE.TextureLoader().load('./textures/cloud-noise.png',
+            (t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; texCloud = t; if (pencilPass) pencilPass.uniforms.uCloudTexture.value = t; etchUniforms.uNoiseTex.value = t; },
+            undefined,
+            () => { document.querySelectorAll('.cloud-status').forEach(el => el.style.display = 'block'); }
+        );
+
+        // --- 2. Shader Definitions ---
+        
+        // Common Vertex Shader (Updated to pass UVs just in case, though we use v_position for the noise map)
+        const vertexShader = `
+            varying vec3 v_position;
+            varying vec3 v_normal;
+            varying vec2 v_uv;
+            void main() {
+                v_position = position;
+                v_normal = normalize(normalMatrix * normal);
+                v_uv = uv;
+                gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            }
+        `;
+
+        // Toon Fragment Shader
+        const toonFragmentShader = `
+            uniform vec2 u_resolution;
+            uniform vec2 u_mouse;
+            uniform vec3 u_color;
+            uniform float u_toonSteps;
+            
+            varying vec3 v_position;
+            varying vec3 v_normal;
+
+            float diffuseFactor(vec3 normal, vec3 light_direction) {
+                float df = dot(normalize(normal), normalize(light_direction));
+                if (gl_FrontFacing) {
+                    df = -df;
+                }
+                return max(0.0, df);
+            }
+
+            void main() {
+                float min_resolution = min(u_resolution.x, u_resolution.y);
+                vec3 light_direction = -vec3((u_mouse - 0.5 * u_resolution) / min_resolution, 0.5);
+                float df = diffuseFactor(v_normal, light_direction);
+                
+                float step = sqrt(df) * u_toonSteps;
+                step = (floor(step) + smoothstep(0.48, 0.52, fract(step))) / u_toonSteps;
+
+                gl_FragColor = vec4(u_color * (step * step), 1.0);
+            }
+        `;
+
+        // Dot Fragment Shader
+        const dotFragmentShader = `
+            uniform vec2 u_resolution;
+            uniform vec2 u_mouse;
+            uniform vec3 u_color;
+            uniform float u_gridStep;
+            uniform float u_dotSize;
+            
+            varying vec3 v_normal;
+
+            float circle(vec2 pixel, vec2 center, float radius) { 
+                return 1.0 - smoothstep(radius - 1.0, radius + 1.0, length(pixel - center)); 
+            }
+            
+            mat2 rotate(float angle) { 
+                return mat2(cos(angle), -sin(angle), sin(angle), cos(angle)); 
+            }
+            
+            float diffuseFactor(vec3 normal, vec3 light_direction) {
+                float df = dot(normalize(normal), normalize(light_direction));
+                if (gl_FrontFacing) { df = -df; }
+                return max(0.0, df);
+            }
+
+            void main() {
+                float min_resolution = min(u_resolution.x, u_resolution.y);
+                vec3 light_direction = -vec3((u_mouse - 0.5 * u_resolution) / min_resolution, 0.5);
+                float df = diffuseFactor(v_normal, light_direction);
+
+                vec2 pos = gl_FragCoord.xy - 0.5 * u_resolution;
+                pos = rotate(radians(20.0)) * pos;
+                vec2 grid_pos = mod(pos, u_gridStep);
+
+                float surface_color = 1.0;
+                surface_color -= circle(grid_pos, vec2(u_gridStep / 2.0), u_dotSize * u_gridStep * pow(1.0 - df, 2.0));
+                surface_color = clamp(surface_color, 0.05, 1.0);
+
+                gl_FragColor = vec4(u_color * surface_color, 1.0);
+            }
+        `;
+
+        // Pencil-sketch post pass — verbatim from the builder's particle-dots.js
+        // (normal buffer + Sobel edge pass, cloud-noise or procedural-grain line wobble)
+        const PENCIL_VS = "varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }";
+        const PENCIL_FS = `
+            varying vec2 vUv;
+            uniform sampler2D tDiffuse; uniform sampler2D uSurfaceBuffer; uniform sampler2D uCloudTexture;
+            uniform vec2 uResolution; uniform vec3 uLineColor; uniform bool uUseCloudNoise;
+            uniform float uProceduralGrain; uniform float uEdgeThreshold; uniform float uLineThickness;
+            float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453123); }
+            float noise(in vec2 p){ vec2 i=floor(p); vec2 f=fract(p); vec2 u=f*f*(3.0-2.0*f);
+              return mix(mix(hash(i+vec2(0.0,0.0)),hash(i+vec2(1.0,0.0)),u.x), mix(hash(i+vec2(0.0,1.0)),hash(i+vec2(1.0,1.0)),u.x), u.y); }
+            float random(vec2 st){ return fract(sin(dot(st.xy, vec2(12.9898,78.233)))*43758.5453123); }
+            float valueAtPoint(sampler2D image, vec2 coord, vec2 texel, vec2 point){ vec3 luma=vec3(0.299,0.587,0.114); return dot(texture2D(image, coord+texel*point).xyz, luma); }
+            float getDistortion(vec2 uv){ if(uUseCloudNoise){ float cutoff=40.0; float offset=0.5/cutoff; return clamp(texture2D(uCloudTexture, uv).r,0.0,cutoff)/cutoff - offset; } else { return (random(uv*100.0)-0.5)*uProceduralGrain*0.005; } }
+            float diffuseValue(int x, int y){ float n=getDistortion(vUv); return valueAtPoint(tDiffuse, vUv+n, vec2(uLineThickness/uResolution.x, uLineThickness/uResolution.y), vec2(float(x),float(y)))*0.6; }
+            float normalValue(int x, int y){ float n=getDistortion(vUv); return valueAtPoint(uSurfaceBuffer, vUv+n, vec2(uLineThickness/uResolution.x, uLineThickness/uResolution.y), vec2(float(x),float(y)))*0.3; }
+            float getValue(int x, int y){ float nv=noise(gl_FragCoord.xy); nv=(nv*2.0-1.0)*10.0; return diffuseValue(x,y)+normalValue(x,y)*nv; }
+            float sobelFloat(){
+              float a=getValue(-1,-1); float b=getValue(-1,0); float c=getValue(-1,1);
+              float d=getValue(0,-1);  float e=getValue(0,0);  float f=getValue(0,1);
+              float g=getValue(1,-1);  float h=getValue(1,0);  float i=getValue(1,1);
+              float gx = -1.0*a + 1.0*g + -2.0*b + 2.0*h + -1.0*c + 1.0*i;
+              float gy = -1.0*a + -2.0*d + -1.0*g + 1.0*c + 2.0*f + 1.0*i;
+              return clamp((gx*gx)+(gy*gy),0.0,1.0);
+            }
+            void main(){ vec4 texel=texture2D(tDiffuse, vUv); float s=sobelFloat(); s=smoothstep(0.01, uEdgeThreshold, s);
+              if(s>0.1){ gl_FragColor=vec4(uLineColor,1.0); } else { gl_FragColor=texel; } }
+        `;
+
+        // Etch post pass — verbatim from reference-material/3d-shader-tester-mouse.html.
+        // One Sobel pass over the normal buffer whose sample point is pushed around by the
+        // cloud texture (fuzz) and by per-pixel procedural grain; each is switched by its own uniform.
+        const ETCH_FS = `
+            precision highp float;
+            varying vec2 vUv;
+            uniform sampler2D tDiffuse;
+            uniform sampler2D uNoiseTex;
+            uniform vec2 uResolution;
+            uniform vec3 uLineColor;
+            uniform vec3 uBgColor;
+            uniform float uEdgeThreshold;
+            uniform float uLineThickness;
+            uniform float uFuzz;
+            uniform float uNoiseScale;
+            uniform vec2 uNoiseScroll;
+            uniform float uGrain;
+            uniform float uFill;
+            uniform float uCloudOn;
+            uniform float uGrainOn;
+
+            float rand(vec2 st){ return fract(sin(dot(st, vec2(12.9898,78.233))) * 43758.5453123); }
+            float luma(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
+            float lumaAt(vec2 uv, vec2 off){ return luma(texture2D(tDiffuse, uv + off).rgb); }
+
+            void main(){
+                vec2 texel = vec2(uLineThickness) / uResolution;
+                // both on = merged, one on = that effect alone, both off = clean Sobel
+                float n = texture2D(uNoiseTex, vUv * uNoiseScale + uNoiseScroll).r;
+                vec2 d = (vec2(n) - 0.5) * uFuzz * 0.03 * uCloudOn;
+                d += (vec2(rand(vUv * 131.7), rand(vUv * 517.3)) - 0.5) * uGrain * 0.01 * uGrainOn;
+                vec2 uv = vUv + d;
+
+                float tl=lumaAt(uv,texel*vec2(-1.,1.)),  tt=lumaAt(uv,texel*vec2(0.,1.)),  tr=lumaAt(uv,texel*vec2(1.,1.));
+                float ll=lumaAt(uv,texel*vec2(-1.,0.)),                                     rr=lumaAt(uv,texel*vec2(1.,0.));
+                float bl=lumaAt(uv,texel*vec2(-1.,-1.)), bb=lumaAt(uv,texel*vec2(0.,-1.)), br=lumaAt(uv,texel*vec2(1.,-1.));
+                float gx = -tl - 2.0*ll - bl + tr + 2.0*rr + br;
+                float gy =  tl + 2.0*tt + tr - bl - 2.0*bb - br;
+                float edge = sqrt(gx*gx + gy*gy);
+                edge = smoothstep(0.01, uEdgeThreshold, edge);
+
+                vec3 fill = mix(uBgColor, texture2D(tDiffuse, vUv).rgb, uFill);
+                gl_FragColor = vec4(mix(fill, uLineColor, edge), 1.0);
+            }`;
+
+        // ======================================================================
+        // Hatch sketch — ported from r3f-sketch-material.vercel.app (Abhishek Verma).
+        // Ballpoint scribble hatching, inverted-hull + jittered pen outlines, hatched
+        // ground shadow, paper sheet and the ink wash-out / reveal animation.
+        // GLSL is verbatim from the bundle; the React/leva layer is replaced with
+        // plain three r128 objects and the control panel below.
+        // ======================================================================
+
+        // Shared scribble helpers (sk_*)
+        const SK_GLSL = `
+float sk_hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float sk_noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(sk_hash(i), sk_hash(i + vec2(1, 0)), u.x),
+             mix(sk_hash(i + vec2(0, 1)), sk_hash(i + 1.0), u.x), u.y);
+}
+mat2 sk_rot(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
+// approximate distance to the outline of an ellipse with radii r
+float sk_ellipse(vec2 p, vec2 r) {
+  vec2 e = p / r;
+  float len = max(length(e), 1e-4);
+  return abs(len - 1.0) / max(length(e / r) / len, 1e-4);
+}
+
+// paper "tooth": ballpoint ink skips on the raised fibres (screen space)
+float sk_tooth(vec2 fragCoord, float dpr, float amount) {
+  vec2 p = fragCoord / dpr;
+  float g = sk_noise(p * 1.35) * 0.6 + sk_noise(p * 0.45) * 0.4;
+  return mix(1.0, smoothstep(0.22, 0.72, g), amount);
+}
+
+// The back-and-forth motion of a hand holding a pen. The surface is split into bands;
+// inside each band the pen sweeps across and back, advancing a little each sweep
+// (a zig-zag), and some turnarounds curl into a small loop. Returns ink coverage 0..1.
+// width is the stroke width in device pixels.
+float sk_scribble(vec2 p, float angle, float stepY, float bandW, float loops, float width, float seed) {
+  vec2 q = sk_rot(angle) * p;
+  float px = max(length(fwidth(q)) * 0.7071, 1e-6);              // surface units per pixel
+
+  // band edges wander so the turnarounds don't line up into seams
+  float bx = q.x / bandW + (sk_noise(vec2(q.y / bandW * 3.0, seed)) - 0.5) * 0.9;
+  float band = floor(bx);
+  float X = fract(bx) * bandW;
+  float Y = q.y + sk_hash(vec2(band, seed)) * 2.0 * stepY
+                + (sk_noise(vec2(q.x / bandW * 3.0, seed + 3.0)) - 0.5) * stepY * 0.6;
+
+  // the zig-zag is two families of slightly slanted lines that meet at the band edges
+  float d = stepY, d2 = 2.0 * stepY, slope = X / bandW * d;
+  float dist = min(abs(fract((Y - slope) / d2 + 0.5) - 0.5),
+                   abs(fract((Y + slope) / d2 + 0.5) - 0.5)) * d2;
+
+  // loops at some of the turnarounds: the pen swings past the turn and curls back across
+  // its own stroke, leaving a long thin oval. Right edge turns at Y = d + 2dk, left at Y = 2dk.
+  vec2 rad = vec2(d * 2.2, d * 0.8) * (0.8 + 0.4 * sk_hash(vec2(band, seed + 2.0)));
+  float kr = floor((Y - d) / d2 + 0.5), kl = floor(Y / d2 + 0.5);
+  if (sk_hash(vec2(kr + band * 17.0, seed + 5.0)) < loops * 0.5)
+    dist = min(dist, sk_ellipse(vec2(X, Y) - vec2(bandW - rad.x, d + d2 * kr - 0.15 * d), rad));
+  if (sk_hash(vec2(kl + band * 23.0, seed + 9.0)) < loops * 0.5)
+    dist = min(dist, sk_ellipse(vec2(X, Y) - vec2(rad.x, d2 * kl - 0.15 * d), rad));
+
+  // pen pressure varies along the stroke; thin lines get lighter instead of thinner
+  float hw = 0.5 * width * (1.0 - 0.25 * sk_noise(vec2(X / bandW * 4.0, Y / d + seed)));
+  float a = (1.0 - smoothstep(hw - 0.5, hw + 0.5, dist / px)) * min(1.0, hw * 2.0 + 0.3);
+  a *= 1.0 - 0.25 * sk_noise(vec2(X / bandW * 15.0, Y / d + seed));                  // uneven ink
+  a *= smoothstep(0.11, 0.17, sk_noise(vec2(X / bandW * 5.0, Y / d * 0.5 + seed * 3.1))); // ink skips
+  return a;
+}
+
+// Tonal ladder, the way you'd shade by hand:
+//   light     -> one sparse scribble with bare-paper patches
+//   mid       -> the same scribble, denser
+//   dark      -> + a second direction, only in patches
+//   very dark -> second direction almost everywhere, heavier hand
+float sk_hatch(vec2 p, float dark, float density, float angle, float loops, float width, float pressure, float seed) {
+  float vdark = smoothstep(0.85, 0.95, dark);
+  float stepY = 0.84 / (density * mix(0.6, 1.5, smoothstep(0.2, 0.75, dark)) * (1.0 + 0.12 * vdark));
+  float bandW = mix(0.45, 0.85, dark) + sk_hash(vec2(seed, 1.0)) * 0.25;
+
+  float a = sk_scribble(p, angle, stepY, bandW, loops, width * (1.0 + 0.15 * vdark), seed);
+  a *= smoothstep(0.1, 0.2, dark * 1.1 + (sk_noise(p * 1.7 + seed) - 0.5) * 0.9);
+
+  float need = mix(0.55, 0.3, vdark);
+  float cross = smoothstep(0.62, 0.75, dark) * smoothstep(need - 0.05, need + 0.05, sk_noise(p * 1.3 + seed + 11.0));
+  float b = sk_scribble(p, angle + 0.8, stepY * 1.55, bandW * 0.75, loops, width, seed + 19.0) * cross;
+
+  // some areas pressed harder than others
+  float ink = pressure * (0.68 + 0.64 * sk_noise(p * 1.4 + seed + 2.0)) * mix(0.7, 1.0, dark) * (1.0 + 0.2 * vdark);
+  return 1.0 - (1.0 - a * ink) * (1.0 - b * ink * 0.64);
+}
+`;
+
+        // Ink wash-out / reveal (shared uniforms, see REVEAL below)
+        const REVEAL_GLSL = `
+uniform float uReveal, uRevealScale, uRevealEdge, uRevealSweep, uRevealWet, uRevealShadow, uRevealPaper;
+
+// How much ink is left at this world position (x), and a wet-edge multiplier for it (y).
+vec2 sk_reveal(vec3 world) {
+  vec2 a = world.xz * uRevealScale, b = world.xy * uRevealScale + 7.3;
+  float n = 0.5 * (sk_noise(a) + sk_noise(b)) * 0.7 + 0.5 * (sk_noise(a * 3.1) + sk_noise(b * 3.1)) * 0.3;
+  float order = mix(n, clamp(world.y / 2.5, 0.0, 1.0), uRevealSweep);   // when this spot gets inked
+  float v = smoothstep(order, order + uRevealEdge, uReveal * (1.0 + uRevealEdge));
+  return vec2(v, 1.0 + uRevealWet * 4.0 * v * (1.0 - v));
+}
+`;
+
+        // Surface: triplanar scribble hatching driven by how far each face turns from the light
+        const HATCH_VS = `
+    varying vec3 vObj; varying vec3 vN; varying vec3 vWN; varying vec3 vWorld;
+    void main() {
+      vWorld = (modelMatrix * vec4(position, 1.0)).xyz;
+      // object space, but at world size, so stroke spacing doesn't depend on how a model was authored
+      vec3 scale = vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz));
+      vObj = position * scale; vN = normal;
+      vWN = normalize(mat3(modelMatrix) * normal);
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+`;
+        const HATCH_FS = `
+    uniform vec3 uInk, uPaper, uLight;
+    uniform float uDensity, uPressure, uLoops, uWidth, uTooth, uAngle, uDpr, uSeed;
+    varying vec3 vObj; varying vec3 vN; varying vec3 vWN; varying vec3 vWorld;
+    ` + SK_GLSL + REVEAL_GLSL + `
+    float faceHatch(vec2 p, float dark, float seed) {
+      float angle = uAngle + (sk_hash(vec2(seed, 7.0)) - 0.5) * 0.9;
+      return sk_hatch(p, dark, uDensity, angle, uLoops, uWidth * uDpr, uPressure, seed);
+    }
+    void main() {
+      vec3 n = normalize(vN);
+      vec3 wn = normalize(vWN);
+      if (!gl_FrontFacing) { n = -n; wn = -wn; }                       // models are drawn double-sided here
+      vec3 tw = pow(abs(n), vec3(8.0)); tw /= dot(tw, vec3(1.0));   // triplanar weights
+      float dark = clamp(1.0 - max(dot(wn, uLight), 0.0) * 1.05 + 0.08, 0.0, 1.0);
+      float ink = tw.x * faceHatch(vObj.zy, dark, uSeed)
+                + tw.y * faceHatch(vObj.xz, dark, uSeed + 7.0)
+                + tw.z * faceHatch(vObj.xy, dark, uSeed + 13.0);
+      ink *= sk_tooth(gl_FragCoord.xy, uDpr, uTooth);
+      vec2 reveal = sk_reveal(vWorld);
+      ink *= reveal.x * reveal.y;
+      // uInk / uPaper are linear; mix in linear like the original then encode for the sRGB canvas
+      gl_FragColor = LinearTosRGB(vec4(uPaper * mix(vec3(1.0), uInk, clamp(ink, 0.0, 1.0)), 1.0));
+    }
+`;
+
+        // Outline hull: back faces pushed outwards in screen space by uWidth device pixels
+        const HULL_VS = `
+    uniform float uWidth; uniform vec2 uRes;
+    void main() {
+      vec4 clip = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      vec2 dir = normalize((projectionMatrix * vec4(normalMatrix * normal, 0.0)).xy + 1e-6);
+      float press = 0.75 + 0.25 * sin(dot(position, vec3(13.1, 17.7, 11.3)));   // uneven pen pressure
+      clip.xy += dir * uWidth * press / uRes * 2.0 * clip.w;
+      gl_Position = clip;
+    }
+`;
+        const HULL_FS = `
+    uniform vec3 uInk; uniform float uOpacity;
+    void main() { gl_FragColor = vec4(uInk, uOpacity); }
+`;
+
+        // Paper sheet under the model: a textured plane whose creases wash out with the ink
+        const SHEET_VS = `
+  varying vec2 vUv;
+  varying vec3 vWorld;
+  void main() {
+    vUv = uv;
+    vWorld = (modelMatrix * vec4(position, 1.0)).xyz;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+        const SHEET_FS = `
+  uniform sampler2D uMap;
+  uniform vec3 uTint;
+  uniform float uStrength, uContrast, uRepeat, uRotation, uFade, uWhite, uAspect;
+  varying vec2 vUv;
+  varying vec3 vWorld;
+  ` + SK_GLSL + REVEAL_GLSL + `
+  void main() {
+    float c = cos(uRotation), s = sin(uRotation);
+    vec2 uv = mat2(c, -s, s, c) * (vUv - 0.5) * vec2(1.0, uAspect) * uRepeat + 0.5;   // keep the texture's proportions
+    // the texture's creases and grain as a brightness multiplier around 1.0, relative to its average
+    float l = dot(texture2D(uMap, uv).rgb, vec3(0.2126, 0.7152, 0.0722)) / uWhite;
+    float strength = uStrength * mix(1.0, sk_reveal(vWorld).x, uRevealPaper);   // the creases wash out with the ink
+    float shade = mix(1.0, (l - 1.0) * uContrast + 1.0, strength);
+    // fade the sheet's edges into the background
+    vec2 e = abs(vUv - 0.5) * 2.0;
+    float alpha = 1.0 - smoothstep(1.0 - uFade, 1.0, max(e.x, e.y));
+    gl_FragColor = LinearTosRGB(vec4(uTint * shade, alpha));
+  }
+`;
+
+        // Pen presets + ink palettes (from the original bottom bar / leva "Pen" folder)
+        const INK_BLUE = '#101A91', PAPER_WHITE = '#F3F1EC';
+        const HATCH_TOOLS = {
+            ballpoint: { style: { width: 1,   density: 22, loops: 0.55, tooth: 0.25, pressure: 0.7,  outlineWidth: 1.7,  outlineOpacity: 0.85, jitter: 0.018 }, color: 'blue',
+                         inks: { blue: INK_BLUE,  red: '#B0132B', green: '#0E6B3A', black: '#1C1C24', yellow: '#C99A00' } },
+            marker:    { style: { width: 2.6, density: 9,  loops: 0.2,  tooth: 0.06, pressure: 0.45, outlineWidth: 3.4,  outlineOpacity: 0.8,  jitter: 0.013 }, color: 'yellow',
+                         inks: { blue: '#1D4ED8', red: '#E0283A', green: '#16A34A', black: '#232326', yellow: '#E8B400' } },
+            pencil:    { style: { width: 1.5, density: 27, loops: 0.08, tooth: 0.7,  pressure: 0.56, outlineWidth: 1.5,  outlineOpacity: 0.8,  jitter: 0.023 }, color: 'black',
+                         inks: { blue: '#35549E', red: '#B23A44', green: '#3F7A4A', black: '#2A2A2E', yellow: '#B8922A' } },
+            thinpen:   { style: { width: 0.6, density: 26, loops: 0.45, tooth: 0.2,  pressure: 0.65, outlineWidth: 0.99, outlineOpacity: 0.9,  jitter: 0.012 }, color: 'blue',
+                         inks: { blue: INK_BLUE,  red: '#B0132B', green: '#0E6B3A', black: '#1C1C24', yellow: '#C99A00' } }
+        };
+        const INK_NAMES = Object.keys(HATCH_TOOLS.ballpoint.inks);
+        const EASINGS = {
+            'ease in-out': e => e < 0.5 ? 4 * e * e * e : 1 - (-2 * e + 2) ** 3 / 2,
+            'ease out':    e => 1 - (1 - e) ** 3,
+            'linear':      e => e
+        };
+
+        // Live parameter state (defaults = the original's leva defaults, ballpoint tool)
+        const HATCH_DEFAULTS = {
+            tool: 'ballpoint', inkName: 'blue', ink: INK_BLUE, shadowInk: INK_BLUE, paper: PAPER_WHITE, seed: 1,
+            density: 22, pressure: 0.7, loops: 0.55, width: 1, tooth: 0.25, angle: 34,
+            outline: true, outlineWidth: 1.7, outlineOpacity: 0.85, jitter: 0.018,
+            shadow: true, shadowDensity: 22, shadowLoops: 0.33, shadowWidth: 0.9, shadowOpacity: 0.7,
+            sheet: true, sheetTint: PAPER_WHITE, sheetStrength: 1, sheetContrast: 1, sheetRepeat: 1, sheetRotation: 0, sheetSize: 12, sheetFade: 0.35,
+            lightAngle: 138, lightHeight: 1,
+            groundGap: 0.05,                                    // how far the ground sits below the model's lowest point
+            effectDuration: 2, effectEasing: 'ease in-out', effectSweep: 0.35, effectScale: 1.2, effectEdge: 0.15, effectWet: 0.6,
+            effectShadow: true, effectPaper: true, effectLines: true, toolSwitchDuration: 0.8
+        };
+        // Control panel spec (one <details> per group); types: range (default), color, bool, select
+        const HATCH_UI = [
+            { group: 'Pen', items: [
+                { key: 'inkName', label: 'Ink preset', type: 'select', options: INK_NAMES },
+                { key: 'ink', label: 'Ink colour', type: 'color' },
+                { key: 'shadowInk', label: 'Shadow ink', type: 'color' },
+                { key: 'paper', label: 'Paper colour', type: 'color' },
+                { key: 'seed', label: 'Seed', min: 1, max: 100, step: 1 } ] },
+            { group: 'Hatching', items: [
+                { key: 'density', label: 'Density', min: 5, max: 40, step: 1 },
+                { key: 'pressure', label: 'Pressure', min: 0.1, max: 1.5, step: 0.01 },
+                { key: 'loops', label: 'Loops', min: 0, max: 1, step: 0.01 },
+                { key: 'width', label: 'Stroke Width', min: 0.3, max: 4, step: 0.1 },
+                { key: 'tooth', label: 'Paper Tooth', min: 0, max: 1, step: 0.01 },
+                { key: 'angle', label: 'Hatch Angle °', min: 0, max: 180, step: 1 } ] },
+            { group: 'Outline', items: [
+                { key: 'outline', label: 'Show', type: 'bool' },
+                { key: 'outlineWidth', label: 'Width', min: 0.5, max: 5, step: 0.01 },
+                { key: 'outlineOpacity', label: 'Opacity', min: 0, max: 1, step: 0.01 },
+                { key: 'jitter', label: 'Jitter', min: 0, max: 0.06, step: 0.001 } ] },
+            { group: 'Shadow', items: [
+                { key: 'shadow', label: 'Show', type: 'bool' },
+                { key: 'shadowDensity', label: 'Density', min: 5, max: 40, step: 1 },
+                { key: 'shadowLoops', label: 'Loops', min: 0, max: 1, step: 0.01 },
+                { key: 'shadowWidth', label: 'Stroke Width', min: 0.3, max: 4, step: 0.1 },
+                { key: 'shadowOpacity', label: 'Opacity', min: 0, max: 1, step: 0.01 } ] },
+            { group: 'Paper Sheet', items: [
+                { key: 'sheet', label: 'Show', type: 'bool' },
+                { key: 'sheetTint', label: 'Tint', type: 'color' },
+                { key: 'sheetStrength', label: 'Texture Amount', min: 0, max: 1, step: 0.01 },
+                { key: 'sheetContrast', label: 'Crease Contrast', min: 0, max: 4, step: 0.05 },
+                { key: 'sheetRepeat', label: 'Tiling', min: 0.25, max: 6, step: 0.05 },
+                { key: 'sheetRotation', label: 'Rotation °', min: 0, max: 360, step: 1 },
+                { key: 'sheetSize', label: 'Size', min: 4, max: 40, step: 0.5 },
+                { key: 'sheetFade', label: 'Edge Fade', min: 0, max: 1, step: 0.01 } ] },
+            { group: 'Light', items: [
+                { key: 'lightAngle', label: 'Angle °', min: 0, max: 360, step: 1 },
+                { key: 'lightHeight', label: 'Height', min: 0.2, max: 3, step: 0.05 } ] },
+            { group: 'Wash Effect', items: [
+                { key: 'effectDuration', label: 'Duration (s)', min: 0.2, max: 10, step: 0.1 },
+                { key: 'effectEasing', label: 'Easing', type: 'select', options: Object.keys(EASINGS) },
+                { key: 'effectSweep', label: 'Blotches → Rise', min: 0, max: 1, step: 0.01 },
+                { key: 'effectScale', label: 'Pattern Scale', min: 0.2, max: 5, step: 0.05 },
+                { key: 'effectEdge', label: 'Edge Softness', min: 0.01, max: 0.6, step: 0.01 },
+                { key: 'effectWet', label: 'Wet Edge', min: 0, max: 2, step: 0.05 },
+                { key: 'effectShadow', label: 'Wash Shadow', type: 'bool' },
+                { key: 'effectPaper', label: 'Wash Paper Texture', type: 'bool' },
+                { key: 'effectLines', label: 'Wash Lines', type: 'bool' },
+                { key: 'toolSwitchDuration', label: 'Tool Switch (s)', min: 0, max: 3, step: 0.05 } ] }
+        ];
+
+        // --- 3. Scene Setup ---
+        const canvas = document.getElementById('webgl-canvas');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x222222);
+
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 3, 10);
+
+        const renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;                      // used by the hatched shadow (hatch modes)
+        renderer.shadowMap.type = THREE.PCFShadowMap;
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+
+        // Lights — only the sketch modes use them (toon/dot are ShaderMaterials and ignore lights)
+        scene.add(new THREE.AmbientLight(0xffffff, 0.75));
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.7);
+        dirLight.position.set(5, 10, 7);
+        scene.add(dirLight);
+
+        // --- Pencil-sketch pipeline (normal buffer + composer, as in particle-dots.js) ---
+        const normalMat = new THREE.MeshNormalMaterial();
+        const normalTarget = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight);
+        const composer = new THREE.EffectComposer(renderer);
+        composer.addPass(new THREE.RenderPass(scene, camera));
+        const pencilPass = new THREE.ShaderPass({
+            uniforms: {
+                tDiffuse:        { value: null },
+                uSurfaceBuffer:  { value: normalTarget.texture },
+                uCloudTexture:   { value: texCloud },
+                uResolution:     { value: new THREE.Vector2(window.innerWidth, window.innerHeight) },
+                uLineColor:      { value: new THREE.Color(document.getElementById('s-lineColor').value) },
+                uUseCloudNoise:  { value: true },
+                uProceduralGrain:{ value: parseFloat(document.getElementById('s-grain').value) },
+                uEdgeThreshold:  { value: parseFloat(document.getElementById('s-edge').value) },
+                uLineThickness:  { value: parseFloat(document.getElementById('s-thick').value) }
+            },
+            vertexShader: PENCIL_VS, fragmentShader: PENCIL_FS
+        });
+        pencilPass.renderToScreen = true;
+        composer.addPass(pencilPass);
+        // ShaderPass clones the uniforms (incl. textures) — re-point at the live objects
+        pencilPass.uniforms.uSurfaceBuffer.value = normalTarget.texture;
+        pencilPass.uniforms.uCloudTexture.value = texCloud;
+
+        // --- 4. Globals & Materials ---
+        let currentModel = null;
+        let activeShaderType = 'toon';
+        const isSketch = () => activeShaderType.indexOf('sketch') === 0;
+
+        const shaderUniforms = {
+            u_resolution: { value: new THREE.Vector2(window.innerWidth, window.innerHeight).multiplyScalar(window.devicePixelRatio) },
+            u_mouse: { value: new THREE.Vector2(window.innerWidth * 0.5, window.innerHeight * 0.5).multiplyScalar(window.devicePixelRatio) },
+            u_color: { value: new THREE.Color(document.getElementById('model-color').value) },
+
+            // Toon & Dot Uniforms
+            u_toonSteps: { value: parseFloat(document.getElementById('s-toon-steps').value) },
+            u_gridStep: { value: parseFloat(document.getElementById('s-grid').value) },
+            u_dotSize: { value: parseFloat(document.getElementById('s-size').value) }
+        };
+
+        // Lit base material used underneath the sketch pass (its shading is what the Sobel edge-detects)
+        const litMaterial = new THREE.MeshStandardMaterial({
+            roughness: 0.85, metalness: 0.05, side: THREE.DoubleSide,
+            color: new THREE.Color(document.getElementById('model-color').value)
+        });
+
+        // --- Hatch sketch objects (see the HATCH_* definitions above) ---
+        const H = Object.assign({}, HATCH_DEFAULTS);
+        const isHatch = () => activeShaderType.indexOf('hatch') === 0;
+        const hatchDpr = () => renderer.getPixelRatio();
+
+        // Reveal uniforms are shared (same {value} objects) by every hatch material
+        const REVEAL = {
+            uReveal: { value: 1 }, uRevealScale: { value: 1.2 }, uRevealEdge: { value: 0.15 }, uRevealSweep: { value: 0.35 },
+            uRevealWet: { value: 0.6 }, uRevealShadow: { value: 1 }, uRevealPaper: { value: 1 }, uRevealLines: { value: 1 }
+        };
+        const revealState = { t: 1, washed: false, duration: 2, easing: 'ease in-out', onSettled: null };
+
+        const hatchMat = new THREE.ShaderMaterial({
+            uniforms: Object.assign({
+                uInk:     { value: new THREE.Color(H.ink).convertSRGBToLinear() },
+                uPaper:   { value: new THREE.Color(H.paper).convertSRGBToLinear() },
+                uLight:   { value: new THREE.Vector3(-0.63, 1, 0.57).normalize() },
+                uDensity: { value: H.density }, uPressure: { value: H.pressure }, uLoops: { value: H.loops },
+                uWidth:   { value: H.width },   uTooth:    { value: H.tooth },    uAngle: { value: THREE.MathUtils.degToRad(H.angle) },
+                uDpr:     { value: hatchDpr() }, uSeed:    { value: H.seed }
+            }, REVEAL),
+            vertexShader: HATCH_VS, fragmentShader: HATCH_FS,
+            side: THREE.DoubleSide, extensions: { derivatives: true },
+            polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1   // keeps the edge strokes on top
+        });
+
+        // Outline = inverted hull (silhouette) + three layers of wobbly strokes along hard edges
+        const hullMat = new THREE.ShaderMaterial({
+            side: THREE.BackSide, transparent: true,
+            uniforms: {
+                uInk: { value: new THREE.Color(H.ink) }, uOpacity: { value: H.outlineOpacity },
+                uWidth: { value: H.outlineWidth * hatchDpr() }, uRes: { value: new THREE.Vector2(1, 1) }
+            },
+            vertexShader: HULL_VS, fragmentShader: HULL_FS
+        });
+        const OUTLINE_LAYERS = [
+            { width: 1,    opacity: 1,    wobble: 1,   overshoot: [0.03, 0.13] },
+            { width: 0.85, opacity: 0.85, wobble: 1.3, overshoot: [0, 0.09] },
+            { width: 0.75, opacity: 0.7,  wobble: 1.6, overshoot: [-0.02, 0.07] }
+        ];
+        const STROKE_POINTS = 28;
+        const lineMats = OUTLINE_LAYERS.map(l => new THREE.LineMaterial({
+            color: new THREE.Color(H.ink), linewidth: H.outlineWidth * l.width, transparent: true, opacity: H.outlineOpacity * l.opacity
+        }));
+
+        function mulberry32(seed) {
+            return () => {
+                seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+                let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+                t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+                return ((t ^ t >>> 14) >>> 0) / 4294967296;
+            };
+        }
+        // smooth-normal copy of the geometry so the hull doesn't split along hard edges
+        function makeHullGeometry(geometry) {
+            try {
+                const g = geometry.clone();
+                g.deleteAttribute('normal'); g.deleteAttribute('uv');
+                const merged = THREE.BufferGeometryUtils.mergeVertices(g, 1e-4);
+                merged.computeVertexNormals();
+                return merged;
+            } catch (err) {
+                console.warn('hull merge failed, using raw geometry', err);
+                return geometry;
+            }
+        }
+        // hand-drawn strokes along every edge sharper than 30°: overshoot, wobble, a few passes
+        function buildStrokeLayers(geometry, jitter, seed) {
+            const pos = new THREE.EdgesGeometry(geometry, 30).attributes.position.array;
+            if (!pos.length) return [];
+            geometry.computeBoundingSphere();
+            const { center, radius } = geometry.boundingSphere;
+            const rnd = mulberry32(seed * 9973 + 17);
+            const between = ([a, b]) => a + (b - a) * rnd();
+            return OUTLINE_LAYERS.map(layer => {
+                const pts = [];
+                for (let c = 0; c < pos.length; c += 6) {
+                    const l = new THREE.Vector3().fromArray(pos, c), u = new THREE.Vector3().fromArray(pos, c + 3);
+                    const d = l.distanceTo(u), f = u.clone().sub(l).normalize();
+                    const p = l.clone().add(u).multiplyScalar(0.5).sub(center);
+                    p.addScaledVector(f, -p.dot(f)).normalize();
+                    const m = new THREE.Vector3().crossVectors(f, p);
+                    const h = l.clone().addScaledVector(f, -between(layer.overshoot) * d);
+                    const g = u.clone().addScaledVector(f, between(layer.overshoot) * d);
+                    const amp = jitter * Math.min(d, radius) * 0.8 * layer.wobble;
+                    const ph = [rnd(), rnd(), rnd()].map(v => v * Math.PI * 2);
+                    const y = (rnd() - 0.5) * 1.2, b = rnd() - 0.5;
+                    let prev = null;
+                    for (let e = 0; e < STROKE_POINTS; e++) {
+                        const t = e / (STROKE_POINTS - 1);
+                        const r = y * Math.sin(Math.PI * t) + 0.3 * Math.sin(t * 8.2 + ph[0]) + 0.12 * Math.sin(t * 19 + ph[1]) + b;
+                        const i = 0.2 + 0.15 * Math.sin(t * 7.1 + ph[2]);
+                        const a = h.clone().lerp(g, t).addScaledVector(m, r * amp).addScaledVector(p, (Math.abs(r) + i) * amp);
+                        if (prev) pts.push(prev, a);
+                        prev = a;
+                    }
+                }
+                return Object.assign({}, layer, { points: pts });
+            });
+        }
+        function buildOutlineStrokes(mesh) {
+            const o = mesh.userData.outline;
+            const layers = buildStrokeLayers(mesh.geometry, H.jitter, H.seed);
+            o.lines.forEach((line, i) => {
+                line.geometry.dispose();
+                const pts = layers[i] ? layers[i].points : [];
+                line.geometry = new THREE.LineSegmentsGeometry();
+                if (pts.length) {
+                    const arr = new Float32Array(pts.length * 3);
+                    pts.forEach((p, k) => p.toArray(arr, k * 3));
+                    line.geometry.setPositions(arr);
+                }
+                line.visible = pts.length > 0;
+            });
+        }
+        function ensureOutline(mesh) {
+            if (mesh.userData.outline) return;
+            const group = new THREE.Group(); group.userData.isOutline = true;
+            const hull = new THREE.Mesh(makeHullGeometry(mesh.geometry), hullMat); hull.userData.isOutline = true;
+            group.add(hull);
+            const lines = OUTLINE_LAYERS.map((l, i) => {
+                const ls = new THREE.LineSegments2(new THREE.LineSegmentsGeometry(), lineMats[i]);
+                ls.userData.isOutline = true; group.add(ls); return ls;
+            });
+            mesh.add(group);
+            mesh.userData.outline = { group, hull, lines };
+            buildOutlineStrokes(mesh);
+        }
+        function forEachMesh(fn) {
+            if (currentModel) currentModel.traverse(c => { if (c.isMesh && !c.userData.isOutline) fn(c); });
+        }
+
+        // Ground: paper sheet + hatched shadow, placed under the model's bounding box
+        const hatchGround = new THREE.Group(); hatchGround.visible = false; scene.add(hatchGround);
+
+        // The original ships a paper.webp scan; it isn't in the bundle, so build a tileable paper on a canvas
+        function makePaperTexture() {
+            const S = 512, cv = document.createElement('canvas'); cv.width = cv.height = S;
+            const cx = cv.getContext('2d'), img = cx.createImageData(S, S), d = img.data;
+            const grid = n => Float32Array.from({ length: n * n }, Math.random);
+            const sample = (g, n, x, y) => {
+                const fx = x * n, fy = y * n, x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0;
+                const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+                const at = (i, j) => g[(j % n) * n + (i % n)];
+                return (at(x0, y0) * (1 - sx) + at(x0 + 1, y0) * sx) * (1 - sy) + (at(x0, y0 + 1) * (1 - sx) + at(x0 + 1, y0 + 1) * sx) * sy;
+            };
+            const octaves = [[6, 0.5], [24, 0.3], [96, 0.2]].map(([n, w]) => [grid(n), n, w]);
+            for (let y = 0, p = 0; y < S; y++) for (let x = 0; x < S; x++) {
+                let v = 0;
+                for (const [g, n, w] of octaves) v += sample(g, n, x / S, y / S) * w;
+                const fibre = (Math.random() - 0.5) * 0.07;
+                const b = Math.max(0, Math.min(255, Math.round((0.87 + (v - 0.5) * 0.16 + fibre) * 255)));
+                d[p++] = b; d[p++] = b; d[p++] = b; d[p++] = 255;
+            }
+            cx.putImageData(img, 0, 0);
+            // a few soft creases: a light and a dark line side by side, like a fold catching the light
+            cx.filter = 'blur(1.2px)'; cx.lineWidth = 1.5;
+            for (let i = 0; i < 4; i++) {
+                const a = Math.random() * Math.PI, ox = Math.random() * S, oy = Math.random() * S, dx = Math.cos(a) * S * 2, dy = Math.sin(a) * S * 2;
+                const nx = -Math.sin(a) * 1.5, ny = Math.cos(a) * 1.5;
+                cx.strokeStyle = 'rgba(0,0,0,0.10)';     cx.beginPath(); cx.moveTo(ox - dx, oy - dy); cx.lineTo(ox + dx, oy + dy); cx.stroke();
+                cx.strokeStyle = 'rgba(255,255,255,0.12)'; cx.beginPath(); cx.moveTo(ox - dx + nx, oy - dy + ny); cx.lineTo(ox + dx + nx, oy + dy + ny); cx.stroke();
+            }
+            cx.filter = 'none';
+            // average luminance of what the shader will sample, so creases are a multiplier around 1.0
+            const px = cx.getImageData(0, 0, S, S).data; let sum = 0;
+            for (let i = 0; i < px.length; i += 4) sum += (0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]) / 255;
+            const t = new THREE.CanvasTexture(cv);
+            t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+            return { texture: t, white: sum / (px.length / 4) };
+        }
+        const paper = makePaperTexture();
+        const sheetMat = new THREE.ShaderMaterial({
+            transparent: true, depthWrite: false,
+            uniforms: Object.assign({
+                uMap: { value: paper.texture }, uTint: { value: new THREE.Color(H.sheetTint).convertSRGBToLinear() },
+                uStrength: { value: 1 }, uContrast: { value: 1 }, uRepeat: { value: 1 }, uRotation: { value: 0 },
+                uFade: { value: 0.35 }, uWhite: { value: paper.white }, uAspect: { value: 1 }
+            }, REVEAL),
+            vertexShader: SHEET_VS, fragmentShader: SHEET_FS
+        });
+        const sheetMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), sheetMat);
+        sheetMesh.rotation.x = -Math.PI / 2; sheetMesh.renderOrder = -1; sheetMesh.scale.setScalar(H.sheetSize);
+        hatchGround.add(sheetMesh);
+
+        // Hatched shadow: ShadowMaterial with its shadow mask turned into a scribble
+        const SHADOW_U = { uShDensity: { value: H.shadowDensity }, uShLoops: { value: H.shadowLoops }, uShWidth: { value: H.shadowWidth }, uShSeed: { value: H.seed }, uShDpr: { value: hatchDpr() } };
+        const shadowMat = new THREE.ShadowMaterial({ color: new THREE.Color(H.shadowInk), transparent: true, opacity: H.shadowOpacity });
+        shadowMat.extensions = { derivatives: true };   // sk_scribble uses fwidth
+        shadowMat.onBeforeCompile = (shader) => {
+            Object.assign(shader.uniforms, REVEAL, SHADOW_U);
+            shader.vertexShader = 'varying vec3 vWorld;\n' + shader.vertexShader.replace(
+                '#include <worldpos_vertex>',
+                '#include <worldpos_vertex>\nvWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+            shader.fragmentShader = 'varying vec3 vWorld;\nuniform float uShDensity, uShLoops, uShWidth, uShSeed, uShDpr;\n'
+                + SK_GLSL + REVEAL_GLSL + shader.fragmentShader.replace(
+                'gl_FragColor = vec4( color, opacity * ( 1.0 - getShadowMask() ) );',
+                `float shade = 1.0 - getShadowMask();
+         float ink = sk_scribble(vWorld.xz, -0.26, 0.6 / uShDensity, 0.55, uShLoops, uShWidth * uShDpr, uShSeed);
+         ink *= sk_tooth(gl_FragCoord.xy, uShDpr, 0.25);
+         vec2 reveal = sk_reveal(vWorld);
+         ink *= mix(1.0, reveal.x * reveal.y, uRevealShadow);
+         gl_FragColor = vec4(color, opacity * ink * shade);`);
+        };
+        const shadowPlane = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), shadowMat);
+        shadowPlane.rotation.x = -Math.PI / 2; shadowPlane.position.y = 0.01; shadowPlane.receiveShadow = true;
+        hatchGround.add(shadowPlane);
+
+        // Shadow-casting light that also drives the hatch darkness (same direction vector)
+        const hatchLight = new THREE.DirectionalLight(0xffffff, 1);
+        hatchLight.castShadow = true; hatchLight.shadow.mapSize.set(2048, 2048);
+        Object.assign(hatchLight.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8 });
+        hatchLight.visible = false; scene.add(hatchLight);
+
+        // The ground goes under the model's lowest vertex as it is posed right now. Measured on the vertices (not a
+        // bounding box, which hangs below a tilted model) and without the outline strokes, which overshoot the edges.
+        function placeHatchGround() {
+            if (!currentModel) return;
+            currentModel.updateMatrixWorld(true);
+            let low = Infinity;
+            forEachMesh(mesh => {
+                const p = mesh.geometry.attributes.position, e = mesh.matrixWorld.elements;
+                for (let i = 0; i < p.count; i++) low = Math.min(low, e[1] * p.getX(i) + e[5] * p.getY(i) + e[9] * p.getZ(i) + e[13]);
+            });
+            hatchGround.position.y = (isFinite(low) ? low : -2) - H.groundGap;
+        }
+
+        // Wash-out / reveal animation (uReveal 0 = bare paper, 1 = fully inked)
+        function setWashed(w) {
+            revealState.washed = w;
+            document.getElementById('h-wash').textContent = w ? 'Reveal' : 'Wash out';
+        }
+        function tickReveal(dt) {
+            const target = revealState.washed ? 0 : 1;
+            if (revealState.t === target) return;
+            const step = Math.min(dt, 1 / 30) / Math.max(revealState.duration, 1e-3);
+            revealState.t = target > revealState.t ? Math.min(revealState.t + step, 1) : Math.max(revealState.t - step, 0);
+            REVEAL.uReveal.value = EASINGS[revealState.easing](revealState.t);
+            updateOutlineOpacity();
+            if (revealState.t === target && revealState.onSettled) {
+                const f = revealState.onSettled; revealState.onSettled = null; f(target);
+            }
+        }
+        function updateOutlineOpacity() {
+            const e = REVEAL.uRevealLines.value ? THREE.MathUtils.smoothstep(REVEAL.uReveal.value, 0, 0.5) : 1;
+            hullMat.uniforms.uOpacity.value = H.outlineOpacity * e;
+            lineMats.forEach((m, i) => m.opacity = H.outlineOpacity * OUTLINE_LAYERS[i].opacity * e);
+            forEachMesh(m => { if (m.userData.outline) m.userData.outline.group.visible = isHatch() && H.outline && e > 0.001; });
+        }
+        function updateHatchResolution() {
+            const dpr = hatchDpr();
+            hullMat.uniforms.uRes.value.set(window.innerWidth * dpr, window.innerHeight * dpr);
+            hullMat.uniforms.uWidth.value = H.outlineWidth * dpr;
+            lineMats.forEach(m => m.resolution.set(window.innerWidth, window.innerHeight));
+            hatchMat.uniforms.uDpr.value = dpr; SHADOW_U.uShDpr.value = dpr;
+        }
+
+        // Push every H value into the materials. `changed` = key that triggered it (strokes rebuild on seed/jitter)
+        function applyHatch(changed) {
+            const u = hatchMat.uniforms;
+            u.uInk.value.set(H.ink).convertSRGBToLinear();
+            u.uPaper.value.set(H.paper).convertSRGBToLinear();
+            u.uDensity.value = H.density; u.uPressure.value = H.pressure; u.uLoops.value = H.loops;
+            u.uWidth.value = H.width; u.uTooth.value = H.tooth; u.uAngle.value = THREE.MathUtils.degToRad(H.angle); u.uSeed.value = H.seed;
+            const la = THREE.MathUtils.degToRad(H.lightAngle);
+            u.uLight.value.set(Math.cos(la) * 0.85, H.lightHeight, Math.sin(la) * 0.85).normalize();
+            hatchLight.position.copy(u.uLight.value).multiplyScalar(8);
+
+            REVEAL.uRevealScale.value = H.effectScale; REVEAL.uRevealEdge.value = H.effectEdge; REVEAL.uRevealSweep.value = H.effectSweep;
+            REVEAL.uRevealWet.value = H.effectWet; REVEAL.uRevealShadow.value = +H.effectShadow; REVEAL.uRevealPaper.value = +H.effectPaper;
+            REVEAL.uRevealLines.value = +H.effectLines; revealState.easing = H.effectEasing;
+
+            hullMat.uniforms.uInk.value.set(H.ink);
+            lineMats.forEach((m, i) => { m.color.set(H.ink); m.linewidth = H.outlineWidth * OUTLINE_LAYERS[i].width; });
+            updateHatchResolution();
+            if (changed === 'jitter' || changed === 'seed') forEachMesh(m => m.userData.outline && buildOutlineStrokes(m));
+            updateOutlineOpacity();
+
+            shadowMat.color.set(H.shadowInk); shadowMat.opacity = H.shadowOpacity;
+            SHADOW_U.uShDensity.value = H.shadowDensity; SHADOW_U.uShLoops.value = H.shadowLoops; SHADOW_U.uShWidth.value = H.shadowWidth; SHADOW_U.uShSeed.value = H.seed;
+            shadowPlane.visible = H.shadow;
+
+            const s = sheetMat.uniforms;
+            s.uTint.value.set(H.sheetTint).convertSRGBToLinear(); s.uStrength.value = H.sheetStrength; s.uContrast.value = H.sheetContrast;
+            s.uRepeat.value = H.sheetRepeat; s.uRotation.value = THREE.MathUtils.degToRad(H.sheetRotation); s.uFade.value = H.sheetFade;
+            sheetMesh.scale.setScalar(H.sheetSize); sheetMesh.visible = H.sheet;
+
+            if (isHatch()) scene.background.set(H.paper);
+        }
+        function applyHatchPreset(toolKey) {
+            const t = HATCH_TOOLS[toolKey];
+            Object.assign(H, t.style);
+            H.tool = toolKey; H.inkName = t.color; H.ink = t.inks[t.color]; H.shadowInk = H.ink;
+            syncHatchUI(); applyHatch('seed');
+        }
+        // Switching pens while drawing: wash the ink out, swap the pen, draw it back in
+        function selectHatchTool(toolKey, wasHatch) {
+            if (!wasHatch || toolKey === H.tool || H.toolSwitchDuration === 0 || revealState.washed || revealState.onSettled) {
+                applyHatchPreset(toolKey); return;
+            }
+            revealState.duration = H.toolSwitchDuration / 2;
+            revealState.washed = true;
+            revealState.onSettled = () => {
+                applyHatchPreset(toolKey);
+                revealState.washed = false;
+                revealState.onSettled = () => { revealState.duration = H.effectDuration; };
+            };
+        }
+
+        // Control panel, generated from HATCH_UI
+        const hatchInputs = {};
+        const decimalsOf = step => (String(step).split('.')[1] || '').length;
+        function buildHatchUI() {
+            const root = document.getElementById('hatch-controls');
+            HATCH_UI.forEach((grp, gi) => {
+                const det = document.createElement('details'); det.open = gi === 0;
+                const sum = document.createElement('summary'); sum.textContent = grp.group; det.appendChild(sum);
+                grp.items.forEach(item => {
+                    const label = document.createElement('label');
+                    let input;
+                    if (item.type === 'color') {
+                        label.className = 'color-row'; label.innerHTML = '<span>' + item.label + '</span>';
+                        input = document.createElement('input'); input.type = 'color';
+                    } else if (item.type === 'bool') {
+                        label.className = 'check-row'; label.innerHTML = '<span>' + item.label + '</span>';
+                        input = document.createElement('input'); input.type = 'checkbox';
+                    } else if (item.type === 'select') {
+                        label.textContent = item.label;
+                        input = document.createElement('select');
+                        item.options.forEach(o => { const op = document.createElement('option'); op.value = o; op.textContent = o; input.appendChild(op); });
+                    } else {
+                        label.innerHTML = item.label + ' <span class="val-readout"></span>';
+                        input = document.createElement('input'); input.type = 'range';
+                        input.min = item.min; input.max = item.max; input.step = item.step;
+                    }
+                    label.appendChild(input);
+                    hatchInputs[item.key] = { input, item, readout: label.querySelector('.val-readout') };
+                    input.addEventListener('input', () => {
+                        H[item.key] = item.type === 'bool' ? input.checked : (item.type === 'color' || item.type === 'select') ? input.value : parseFloat(input.value);
+                        if (item.key === 'inkName') { H.ink = HATCH_TOOLS[H.tool].inks[H.inkName]; H.shadowInk = H.ink; }
+                        syncHatchUI(); applyHatch(item.key);
+                    });
+                    det.appendChild(label);
+                });
+                root.appendChild(det);
+            });
+            document.getElementById('h-wash').addEventListener('click', () => {
+                revealState.duration = H.effectDuration; revealState.onSettled = null;
+                setWashed(!revealState.washed);
+            });
+            document.getElementById('h-redraw').addEventListener('click', () => {
+                H.seed = H.seed % 100 + 1; syncHatchUI(); applyHatch('seed');
+            });
+            syncHatchUI();
+        }
+        function syncHatchUI() {
+            Object.values(hatchInputs).forEach(({ input, item, readout }) => {
+                if (item.type === 'bool') input.checked = !!H[item.key];
+                else if (item.type === 'color') input.value = H[item.key].toLowerCase();
+                else if (item.type === 'select') input.value = H[item.key];
+                else { input.value = H[item.key]; readout.textContent = Number(H[item.key]).toFixed(decimalsOf(item.step)); }
+            });
+        }
+        buildHatchUI();
+        applyHatch();
+
+        // --- Etch (cloud noise + procedural grain) ---
+        // Defaults are reference-material/starving-noble-etch-hero.json, same keys, so E exports straight back out.
+        const ETCH_DEFAULTS = {
+            cloudOn: true, grainOn: true,
+            texEdge: 0.67, texThickness: 0.5, texFuzz: 0.8600450206270163, texScale: 8.4, texFlow: 0.31,
+            texGrain: 0.1485896581010831, texFill: 0, texTint: '#707070', bgColour: '#000000'
+        };
+        // ... and its cursor* keys, which become the etch mode's starting mouse bindings (below)
+        const ETCH_CURSOR = {
+            cursorOn: true, cursorRest: false, cursorEase: 0.27,
+            cursorX: 'texGrain', cursorXLo: 0, cursorXHi: 0.1,
+            cursorX2: 'posX', cursorX2Lo: 0.4, cursorX2Hi: 0.6,
+            cursorY: 'texFuzz', cursorYLo: 0, cursorYHi: 0.25,
+            cursorY2: 'posY', cursorY2Lo: 0.4, cursorY2Hi: 0.6
+        };
+        const E = Object.assign({}, ETCH_DEFAULTS);
+        const isEtch = () => activeShaderType === 'etch';
+
+        // Pass 1 renders the scene's normals into etchTarget, pass 2 draws the edge lines from it
+        const etchNormalMat = new THREE.MeshNormalMaterial({ side: THREE.DoubleSide });
+        const etchTarget = new THREE.WebGLRenderTarget(1, 1, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+        const etchUniforms = {
+            tDiffuse:       { value: etchTarget.texture },
+            uNoiseTex:      { value: texCloud },
+            uResolution:    { value: new THREE.Vector2() },
+            uLineColor:     { value: new THREE.Color() },
+            uBgColor:       { value: new THREE.Color() },
+            uEdgeThreshold: { value: 0 }, uLineThickness: { value: 0 },
+            uFuzz:          { value: 0 }, uNoiseScale:    { value: 0 }, uNoiseScroll: { value: new THREE.Vector2() },
+            uGrain:         { value: 0 }, uFill:          { value: 0 },
+            uCloudOn:       { value: 1 }, uGrainOn:       { value: 1 }
+        };
+        const etchScene = new THREE.Scene();
+        const etchCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+        etchScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+            uniforms: etchUniforms, vertexShader: PENCIL_VS, fragmentShader: ETCH_FS, depthTest: false, depthWrite: false
+        })));
+        function sizeEtchTarget() {
+            const dpr = renderer.getPixelRatio();
+            etchTarget.setSize(Math.max(1, Math.floor(window.innerWidth * dpr)), Math.max(1, Math.floor(window.innerHeight * dpr)));
+            etchUniforms.uResolution.value.set(window.innerWidth, window.innerHeight).multiplyScalar(dpr);
+        }
+        sizeEtchTarget();
+
+        // Push every E value into the pass (texFlow is read by the render loop)
+        function applyEtch() {
+            const u = etchUniforms;
+            u.uLineColor.value.set(E.texTint); u.uBgColor.value.set(E.bgColour);
+            u.uEdgeThreshold.value = E.texEdge; u.uLineThickness.value = E.texThickness;
+            u.uFuzz.value = E.texFuzz; u.uNoiseScale.value = E.texScale; u.uGrain.value = E.texGrain; u.uFill.value = E.texFill;
+            u.uCloudOn.value = +E.cloudOn; u.uGrainOn.value = +E.grainOn;
+        }
+
+        // Controls: every [data-key] input in #etch-controls edits E[key]
+        const etchInputs = {};
+        function showEtchValue(key) {
+            const { input, readout } = etchInputs[key];
+            if (input.type === 'checkbox') input.checked = E[key]; else input.value = E[key];
+            if (readout) readout.textContent = E[key].toFixed(decimalsOf(input.step));
+        }
+        function syncEtchUI() {
+            Object.keys(etchInputs).forEach(key => {
+                const { input } = etchInputs[key];
+                showEtchValue(key);
+                if (input.type === 'checkbox') input.closest('.fx-group').classList.toggle('fx-off', !E[key]);
+            });
+        }
+        document.querySelectorAll('#etch-controls [data-key]').forEach(input => {
+            const key = input.dataset.key;
+            etchInputs[key] = { input, readout: input.parentNode.querySelector('.val-readout') };
+            input.addEventListener('input', () => {
+                E[key] = input.type === 'checkbox' ? input.checked : input.type === 'range' ? parseFloat(input.value) : input.value;
+                syncEtchUI(); applyEtch();
+            });
+        });
+        syncEtchUI();
+        applyEtch();
+
+        // --- Mouse bindings (etch + sketch modes) — ported from reference-material/3d-shader-tester-mouse.html ---
+        // Each mouse axis drives up to two targets ("slots"), each across its own min..max; smoothing is shared per axis.
+        // Etch and sketch keep separate sets: etch starts with the preset's bindings, sketch with none.
+        // The pointer only counts while it is over the canvas, so reaching for the panel doesn't disturb the look.
+        let mouseNorm = null;                                    // last pointer position over the canvas, 0..1 from bottom-left
+        let pointerInside = true;                                // false once the pointer has left the window
+        const modelOffset = new THREE.Vector3();                 // what the posX/Y/Z targets move: the model, off its own position
+        const modelSpin = new THREE.Euler();                     // what the rotX/rotY targets turn: the model, on top of ...
+        const modelOrient = new THREE.Quaternion();              // ... the orientation set with the Model Position buttons
+        const _spin = new THREE.Quaternion(), _turn = new THREE.Quaternion();
+        // The model turns about the centre of its bounding box (userData.pivot, in its own coordinates), so that
+        // centre stays on the scene's origin however it is turned.
+        function placeModel() {
+            if (!currentModel) return;
+            currentModel.quaternion.setFromEuler(modelSpin).multiply(modelOrient);
+            currentModel.position.copy(currentModel.userData.pivot).multiply(currentModel.scale)
+                .applyQuaternion(currentModel.quaternion).negate().add(modelOffset);
+        }
+        // Turn the model as it stands (mouse spin included) about one of the scene's axes
+        const SCENE_AXES = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
+        function turnModel(axis, degrees) {
+            _turn.setFromAxisAngle(SCENE_AXES[axis], THREE.MathUtils.degToRad(degrees));
+            _spin.setFromEuler(modelSpin);
+            modelOrient.premultiply(_spin).premultiply(_turn).premultiply(_spin.invert()).normalize();
+            poseChanged();
+        }
+        function poseChanged() {
+            placeModel();
+            if (isHatch()) placeHatchGround();                   // the ground follows the model's new lowest point
+        }
+        const baseHSL = { h: 0, s: 1, l: 0.5 };                  // the picked base colour; the hue target keeps its saturation / lightness
+        litMaterial.color.getHSL(baseHSL);
+
+        // Targets: key → { label, family (none = both), min, max, get, set, slider? }. Etch keys are the preset's own.
+        const BIND_PARAMS = {};
+        Object.entries({
+            texEdge: 'Etch Edge Threshold', texThickness: 'Etch Line Thickness', texFuzz: 'Etch Fuzz (Cloud)', texScale: 'Etch Noise Scale',
+            texFlow: 'Etch Flow', texGrain: 'Etch Grain (Procedural)', texFill: 'Etch Fill'
+        }).forEach(([key, label]) => {
+            const slider = etchInputs[key].input;
+            BIND_PARAMS[key] = { label, family: 'etch', min: +slider.min, max: +slider.max, slider,
+                get: () => E[key], set: v => { E[key] = v; showEtchValue(key); } };
+        });
+        [['edgeThreshold', 'Sketch Edge Threshold', 'edge', 'uEdgeThreshold'], ['lineThickness', 'Sketch Line Thickness', 'thick', 'uLineThickness'],
+         ['grain', 'Sketch Grain (Procedural)', 'grain', 'uProceduralGrain']].forEach(([key, label, id, uniform]) => {
+            const slider = document.getElementById('s-' + id), readout = document.getElementById('val-' + id), u = pencilPass.uniforms[uniform];
+            BIND_PARAMS[key] = { label, family: 'sketch', min: +slider.min, max: +slider.max, slider,
+                get: () => u.value, set: v => { u.value = v; slider.value = v; readout.innerText = v.toFixed(decimalsOf(slider.step)); } };
+        });
+        const rotationTarget = (label, axis) => ({ label, min: -180, max: 180,
+            get: () => THREE.MathUtils.radToDeg(modelSpin[axis]),
+            set: v => { modelSpin[axis] = THREE.MathUtils.degToRad(v); } });
+        const offsetTarget = (label, axis, reach) => ({ label, min: -reach, max: reach, offsetAxis: axis,
+            get: () => modelOffset[axis], set: v => { modelOffset[axis] = v; } });
+        Object.assign(BIND_PARAMS, {
+            hue: { label: 'Base Color Hue', family: 'sketch', min: 0, max: 360,           // etch never shows the base colour
+                get: () => litMaterial.color.getHSL({}).h * 360,
+                set: v => {
+                    const c = new THREE.Color().setHSL((v / 360) % 1, Math.max(baseHSL.s, 0.4), Math.max(baseHSL.l, 0.35));
+                    shaderUniforms.u_color.value.copy(c); litMaterial.color.copy(c);
+                } },
+            rotY: rotationTarget('Model Rotation Y (°)', 'y'),
+            rotX: rotationTarget('Model Rotation X (°)', 'x'),
+            posX: offsetTarget('Model Offset X (parallax)', 'x', 3),
+            posY: offsetTarget('Model Offset Y (parallax)', 'y', 3),
+            posZ: offsetTarget('Model Offset Z (dolly)', 'z', 5),
+            cameraZoom: { label: 'Camera Distance', min: 4, max: 25,
+                get: () => camera.position.distanceTo(controls.target),
+                set: v => {
+                    const dir = camera.position.clone().sub(controls.target).normalize();
+                    camera.position.copy(controls.target).addScaledVector(dir, v);
+                } }
+        });
+
+        const makeAxis = () => ({ smooth: 0.19, slots: [0, 1].map(() => ({ target: null, min: 0, max: 1, invert: false, current: null, rest: null })) });
+        const BINDINGS = { etch: { x: makeAxis(), y: makeAxis(), rest: false }, sketch: { x: makeAxis(), y: makeAxis(), rest: false } };
+        const bindFamily = () => isEtch() ? 'etch' : isSketch() ? 'sketch' : null;
+        const slotKey = (axis, i) => 'cursor' + axis.toUpperCase() + (i ? '2' : '');   // a slot's preset key: cursorX, cursorX2, cursorY, cursorY2
+
+        // Point a slot at a target (or at nothing). lo/hi = the fractions of the target's range the mouse sweeps;
+        // rest = where the target sits right now (what "return to rest" glides back to).
+        function bindSlot(slot, key, lo = 0, hi = 1) {
+            const p = BIND_PARAMS[key];
+            slot.target = p ? key : null;
+            if (p) { slot.min = p.min + lo * (p.max - p.min); slot.max = p.min + hi * (p.max - p.min); slot.rest = p.get(); }
+        }
+
+        function applyMouseBindings() {
+            const family = bindFamily();
+            if (!family) return;
+            const B = BINDINGS[family];
+            ['x', 'y'].forEach(axis => B[axis].slots.forEach(s => {
+                if (!s.target) return;
+                const p = BIND_PARAMS[s.target];
+                let goal;
+                if (pointerInside && mouseNorm) goal = s.min + (s.invert ? 1 - mouseNorm[axis] : mouseNorm[axis]) * (s.max - s.min);
+                else if (!pointerInside && B.rest) goal = s.rest;       // pointer gone → glide home
+                else return;                                            // no pointer yet, or gone without rest → hold
+                if (s.current === null) s.current = p.get();
+                s.current += (goal - s.current) * (1 - B[axis].smooth);
+                p.set(s.current);
+            }));
+            placeModel();
+            if (family === 'etch') applyEtch();
+        }
+
+        // Panel: one box per axis (two slots + smoothing). Edits go to the active family's set.
+        const bindUI = {};
+        ['x', 'y'].forEach(axis => {
+            const box = document.createElement('div');
+            box.className = 'binding-box';
+            box.innerHTML = '<div class="axis-name">Mouse ' + axis.toUpperCase() + ' →</div>' + [1, 2].map(n => `
+                <div class="bind-slot">
+                    <div class="binding-row">
+                        <span class="slot-tag">${n}</span>
+                        <select class="bind-target"></select>
+                        <label class="mini inline">inv <input type="checkbox" class="bind-invert"></label>
+                    </div>
+                    <div class="binding-row">
+                        <div class="mini">min <input type="number" class="bind-min" step="any"></div>
+                        <div class="mini">max <input type="number" class="bind-max" step="any"></div>
+                    </div>
+                </div>`).join('') + `
+                <div class="binding-row">
+                    <div class="mini grow">smooth (both slots) <span class="bind-smooth-val val-readout"></span>
+                        <input type="range" class="bind-smooth" min="0" max="0.98" step="0.01">
+                    </div>
+                </div>`;
+            document.getElementById('mouse-bindings').insertBefore(box, document.getElementById('bind-rest').parentNode);
+
+            const ui = bindUI[axis] = { smooth: box.querySelector('.bind-smooth'), smoothVal: box.querySelector('.bind-smooth-val'), slots: [] };
+            ui.smooth.addEventListener('input', () => {
+                const b = BINDINGS[bindFamily()][axis];
+                b.smooth = parseFloat(ui.smooth.value); ui.smoothVal.textContent = b.smooth.toFixed(2);
+            });
+            box.querySelectorAll('.bind-slot').forEach((el, i) => {
+                const slot = () => BINDINGS[bindFamily()][axis].slots[i];
+                const s = { select: el.querySelector('.bind-target'), min: el.querySelector('.bind-min'), max: el.querySelector('.bind-max'), invert: el.querySelector('.bind-invert') };
+                s.select.addEventListener('change', () => { bindSlot(slot(), s.select.value); refreshBindings(); });
+                s.min.addEventListener('input', () => { const v = parseFloat(s.min.value); if (!isNaN(v)) slot().min = v; });
+                s.max.addEventListener('input', () => { const v = parseFloat(s.max.value); if (!isNaN(v)) slot().max = v; });
+                s.invert.addEventListener('change', () => { slot().invert = s.invert.checked; });
+                ui.slots.push(s);
+            });
+        });
+        document.getElementById('bind-rest').addEventListener('change', (e) => { BINDINGS[bindFamily()].rest = e.target.checked; });
+
+        // Panel ← the active family's bindings (hidden outside etch / sketch)
+        function syncBindingUI() {
+            const family = bindFamily(), B = BINDINGS[family];
+            document.getElementById('mouse-bindings').style.display = B ? 'flex' : 'none';
+            if (!B) return;
+            const options = '<option value="">— none —</option>' + Object.keys(BIND_PARAMS)
+                .filter(key => !BIND_PARAMS[key].family || BIND_PARAMS[key].family === family)
+                .map(key => '<option value="' + key + '">' + BIND_PARAMS[key].label + '</option>').join('');
+            ['x', 'y'].forEach(axis => {
+                const ui = bindUI[axis], b = B[axis];
+                ui.smooth.value = b.smooth; ui.smoothVal.textContent = b.smooth.toFixed(2);
+                b.slots.forEach((slot, i) => {
+                    const s = ui.slots[i];
+                    s.select.innerHTML = options; s.select.value = slot.target || '';
+                    s.min.value = slot.target ? +slot.min.toFixed(4) : ''; s.max.value = slot.target ? +slot.max.toFixed(4) : '';
+                    s.invert.checked = slot.invert;
+                });
+            });
+            document.getElementById('bind-rest').checked = B.rest;
+        }
+        // After any binding or mode change: mark the mouse-driven sliders, recentre offsets nothing drives, re-read the panel
+        function refreshBindings() {
+            const B = BINDINGS[bindFamily()], slots = B ? [...B.x.slots, ...B.y.slots] : [];
+            const driven = new Set(slots.map(s => s.target));
+            slots.forEach(s => { s.current = null; });                  // carry on from the live values
+            Object.keys(BIND_PARAMS).forEach(key => {
+                const p = BIND_PARAMS[key];
+                if (p.slider) p.slider.parentNode.classList.toggle('mouse-driven', driven.has(key));
+                if (p.offsetAxis && !driven.has(key)) modelOffset[p.offsetAxis] = 0;
+            });
+            placeModel();
+            syncBindingUI();
+        }
+        // A family's bindings as preset keys: cursorOn, cursorRest, cursorX/X2/Y/Y2 (+ Lo/Hi fractions), cursorEase
+        function bindingsToPreset(family) {
+            const B = BINDINGS[family], P = { cursorOn: false, cursorRest: B.rest };
+            ['x', 'y'].forEach(axis => B[axis].slots.forEach((s, i) => {
+                if (!s.target) return;
+                const p = BIND_PARAMS[s.target], key = slotKey(axis, i);
+                const frac = v => +((v - p.min) / (p.max - p.min)).toPrecision(12);   // toPrecision: no float noise (0.4000000000000001)
+                P.cursorOn = true;
+                P[key] = s.target;
+                P[key + 'Lo'] = frac(s.invert ? s.max : s.min);                       // an inverted slot is Lo > Hi
+                P[key + 'Hi'] = frac(s.invert ? s.min : s.max);
+                P.cursorEase = +(1 - B[axis].smooth).toPrecision(12);                 // one key in the preset: the last bound axis wins
+            }));
+            return P;
+        }
+
+        // Etch starts with the preset's bindings
+        ['x', 'y'].forEach(axis => {
+            BINDINGS.etch[axis].smooth = 1 - ETCH_CURSOR.cursorEase;
+            if (ETCH_CURSOR.cursorOn) BINDINGS.etch[axis].slots.forEach((slot, i) => {
+                const key = slotKey(axis, i);
+                bindSlot(slot, ETCH_CURSOR[key], ETCH_CURSOR[key + 'Lo'], ETCH_CURSOR[key + 'Hi']);
+            });
+        });
+        BINDINGS.etch.rest = ETCH_CURSOR.cursorRest;
+        refreshBindings();
+
+        const materials = {
+            toon: new THREE.ShaderMaterial({
+                vertexShader: vertexShader, fragmentShader: toonFragmentShader, uniforms: shaderUniforms, side: THREE.DoubleSide
+            }),
+            dot: new THREE.ShaderMaterial({
+                vertexShader: vertexShader, fragmentShader: dotFragmentShader, uniforms: shaderUniforms, side: THREE.DoubleSide
+            }),
+            'sketch-cloud': litMaterial,
+            'sketch-grain': litMaterial,
+            etch: litMaterial,                 // never shown: the etch pass draws the scene with etchNormalMat
+            'hatch-ballpoint': hatchMat,
+            'hatch-marker': hatchMat,
+            'hatch-pencil': hatchMat,
+            'hatch-thinpen': hatchMat
+        };
+
+        const geometry = new THREE.TorusKnotGeometry(1.5, 0.5, 128, 32);
+        currentModel = new THREE.Mesh(geometry, materials[activeShaderType]);
+        currentModel.userData.pivot = new THREE.Vector3();               // its centre: what placeModel() turns it about
+        let modelSource = 'torus knot (built-in)';
+        scene.add(currentModel);
+
+        // --- 5. UI & Interaction Logic ---
+        
+        window.addEventListener('mousemove', (event) => {
+            let shaderMouseX = event.clientX * window.devicePixelRatio;
+            let shaderMouseY = (window.innerHeight - event.clientY) * window.devicePixelRatio;
+            shaderUniforms.u_mouse.value.set(shaderMouseX, shaderMouseY);
+            if (event.target === canvas) {
+                mouseNorm = { x: event.clientX / window.innerWidth, y: 1.0 - event.clientY / window.innerHeight };
+            }
+        });
+        document.addEventListener('mouseleave', () => { pointerInside = false; });
+        document.addEventListener('mouseenter', () => { pointerInside = true; });
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            shaderUniforms.u_resolution.value.set(window.innerWidth, window.innerHeight).multiplyScalar(window.devicePixelRatio);
+            normalTarget.setSize(window.innerWidth, window.innerHeight);
+            composer.setSize(window.innerWidth, window.innerHeight);
+            pencilPass.uniforms.uResolution.value.set(window.innerWidth, window.innerHeight);
+            sizeEtchTarget();
+            updateHatchResolution();
+        });
+
+        // Shader Switching
+        document.getElementById('shader-select').addEventListener('change', (e) => {
+            const wasHatch = isHatch();
+            activeShaderType = e.target.value;
+
+            document.getElementById('toon-controls').style.display = activeShaderType === 'toon' ? 'block' : 'none';
+            document.getElementById('dot-controls').style.display = activeShaderType === 'dot' ? 'block' : 'none';
+            document.getElementById('sketch-controls').style.display = isSketch() ? 'block' : 'none';
+            document.getElementById('grain-wrap').style.display = activeShaderType === 'sketch-grain' ? 'block' : 'none';
+            document.getElementById('hatch-controls').style.display = isHatch() ? 'flex' : 'none';
+            document.getElementById('etch-controls').style.display = isEtch() ? 'flex' : 'none';
+            document.getElementById('base-color-row').style.display = (isHatch() || isEtch()) ? 'none' : 'block';
+            document.getElementById('pose-gap-row').style.display = isHatch() ? 'flex' : 'none';
+
+            refreshBindings();                                         // before the model's box is measured below
+            pencilPass.uniforms.uUseCloudNoise.value = (activeShaderType === 'sketch-cloud');
+            if (isHatch()) selectHatchTool(activeShaderType.slice('hatch-'.length), wasHatch);
+            applyShaderToModel();
+        });
+
+        // Model Position: −step / +step / half-turn buttons per scene axis, height above the hatch ground, reset
+        const poseStep = document.getElementById('pose-step'), poseGap = document.getElementById('pose-gap');
+        function syncPoseUI() {
+            document.querySelectorAll('#model-pose [data-turn]').forEach(button => {
+                if (button.dataset.turn !== 'flip') button.textContent = (button.dataset.turn < 0 ? '−' : '+') + poseStep.value + '°';
+            });
+            poseGap.value = H.groundGap;
+            poseGap.parentNode.querySelector('.val-readout').textContent = H.groundGap.toFixed(2);
+        }
+        document.querySelectorAll('#model-pose [data-turn]').forEach(button => {
+            button.addEventListener('click', () => {
+                const turn = button.dataset.turn;
+                turnModel(button.parentNode.dataset.axis, turn === 'flip' ? 180 : turn * poseStep.value);
+            });
+        });
+        poseStep.addEventListener('change', syncPoseUI);
+        poseGap.addEventListener('input', () => { H.groundGap = parseFloat(poseGap.value); syncPoseUI(); poseChanged(); });
+        document.getElementById('pose-reset').addEventListener('click', () => {
+            modelOrient.identity(); modelSpin.set(0, 0, 0);
+            H.groundGap = HATCH_DEFAULTS.groundGap;
+            syncPoseUI(); poseChanged();
+        });
+        syncPoseUI();
+
+        // Sliders - Global
+        document.getElementById('model-color').addEventListener('input', (e) => {
+            shaderUniforms.u_color.value.set(e.target.value);
+            litMaterial.color.set(e.target.value);
+            litMaterial.color.getHSL(baseHSL);
+        });
+        
+        // Sliders - Toon & Dot
+        document.getElementById('s-toon-steps').addEventListener('input', (e) => { shaderUniforms.u_toonSteps.value = parseFloat(e.target.value); document.getElementById('val-toon-steps').innerText = e.target.value; });
+        document.getElementById('s-grid').addEventListener('input', (e) => { shaderUniforms.u_gridStep.value = parseFloat(e.target.value); document.getElementById('val-grid').innerText = parseFloat(e.target.value).toFixed(1); });
+        document.getElementById('s-size').addEventListener('input', (e) => { shaderUniforms.u_dotSize.value = parseFloat(e.target.value); document.getElementById('val-size').innerText = parseFloat(e.target.value).toFixed(2); });
+
+        // Sliders - Sketch (drive the pencil pass uniforms, same keys as the builder)
+        document.getElementById('s-lineColor').addEventListener('input', (e) => pencilPass.uniforms.uLineColor.value.set(e.target.value));
+        document.getElementById('s-edge').addEventListener('input', (e) => { pencilPass.uniforms.uEdgeThreshold.value = parseFloat(e.target.value); document.getElementById('val-edge').innerText = parseFloat(e.target.value).toFixed(2); });
+        document.getElementById('s-thick').addEventListener('input', (e) => { pencilPass.uniforms.uLineThickness.value = parseFloat(e.target.value); document.getElementById('val-thick').innerText = parseFloat(e.target.value).toFixed(1); });
+        document.getElementById('s-grain').addEventListener('input', (e) => { pencilPass.uniforms.uProceduralGrain.value = parseFloat(e.target.value); document.getElementById('val-grain').innerText = parseFloat(e.target.value).toFixed(1); });
+
+
+        function applyShaderToModel() {
+            if (!currentModel) return;
+            const hatch = isHatch();
+            if (hatch) placeHatchGround();
+            currentModel.traverse((child) => {
+                if (!child.isMesh || child.userData.isOutline) return;   // skip the outline hull / strokes
+                child.material = materials[activeShaderType];
+                child.castShadow = true;
+                if (hatch) ensureOutline(child);
+            });
+            hatchGround.visible = hatch;
+            hatchLight.visible = hatch;
+            scene.background.set(hatch ? H.paper : 0x222222);
+            updateOutlineOpacity();
+        }
+
+        // --- 6. File Upload Handling ---
+        const fileInput = document.getElementById('file-upload');
+        const loadingInd = document.getElementById('loading-indicator');
+
+        fileInput.addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            loadingInd.style.display = 'block';
+            const url = URL.createObjectURL(file);
+            const extension = file.name.split('.').pop().toLowerCase();
+
+            if (currentModel) {
+                scene.remove(currentModel);
+                currentModel = null;
+            }
+
+            const onModelLoaded = (object) => {
+                currentModel = object;
+                const box = new THREE.Box3().setFromObject(currentModel);
+                const center = box.getCenter(new THREE.Vector3());
+                const size = box.getSize(new THREE.Vector3());
+                const maxDim = Math.max(size.x, size.y, size.z);
+                
+                const scale = 5.0 / maxDim;
+                currentModel.scale.set(scale, scale, scale);
+                currentModel.userData.pivot = center;                    // the model turns about its centre
+                modelOrient.identity(); modelSpin.set(0, 0, 0);          // a new model starts the way its file has it
+                placeModel();
+                modelSource = file.name;
+
+                applyShaderToModel();
+                scene.add(currentModel);
+                
+                loadingInd.style.display = 'none';
+                URL.revokeObjectURL(url);
+            };
+
+            if (extension === 'glb' || extension === 'gltf') {
+                const loader = new THREE.GLTFLoader();
+                loader.load(url, (gltf) => onModelLoaded(gltf.scene), undefined, (err) => console.error(err));
+            } else if (extension === 'obj') {
+                const loader = new THREE.OBJLoader();
+                loader.load(url, (obj) => onModelLoaded(obj), undefined, (err) => console.error(err));
+            } else if (extension === 'stl') {
+                const loader = new THREE.STLLoader();
+                loader.load(url, (geometry) => {
+                    geometry.center();
+                    const mesh = new THREE.Mesh(geometry, materials[activeShaderType]);
+                    onModelLoaded(mesh);
+                }, undefined, (err) => console.error(err));
+            } else {
+                alert('Unsupported file format. Please use .glb, .obj, or .stl');
+                loadingInd.style.display = 'none';
+            }
+        });
+
+        // --- 7. Export JSON ---
+        // A snapshot of the tester exactly as it stands, unrounded. The flat keys follow the etch-hero preset
+        // schema (reference-material/starving-noble-etch-hero.json); the nested blocks hold what it has no key for.
+        function exportState() {
+            const deg = THREE.MathUtils.radToDeg, wrap = d => (d % 360 + 360) % 360;
+            const P = Object.assign({ renderMode: activeShaderType }, E, bindingsToPreset('etch'), {
+                objTint: '#' + litMaterial.color.getHexString(),
+                toonSteps: shaderUniforms.u_toonSteps.value,
+                dotGrid: shaderUniforms.u_gridStep.value,
+                dotSize: shaderUniforms.u_dotSize.value,
+                camDist: camera.position.distanceTo(controls.target)
+            });
+            if (currentModel) {
+                // meshRot = the model's orientation as it is seen right now: the camera orbit is folded in, so a
+                // camera at (0, 0, camDist) facing the origin shows this same view. The raw transform is in `model`.
+                const seen = new THREE.Euler().setFromQuaternion(camera.quaternion.clone().invert().multiply(currentModel.quaternion));
+                P.meshRotX = wrap(deg(seen.x)); P.meshRotY = wrap(deg(seen.y)); P.meshRotZ = wrap(deg(seen.z));
+
+                currentModel.updateMatrixWorld(true);
+                const box = new THREE.Box3(), r = currentModel.rotation;
+                let meshes = 0, vertices = 0, triangles = 0;
+                forEachMesh(m => {
+                    const g = m.geometry, n = g.attributes.position.count;
+                    if (!g.boundingBox) g.computeBoundingBox();
+                    box.union(g.boundingBox.clone().applyMatrix4(m.matrixWorld));
+                    meshes++; vertices += n; triangles += (g.index ? g.index.count : n) / 3;
+                });
+                P.model = {
+                    source: modelSource,
+                    position: currentModel.position.toArray(),
+                    rotationDeg: [deg(r.x), deg(r.y), deg(r.z)],
+                    scale: currentModel.scale.toArray(),
+                    size: box.getSize(new THREE.Vector3()).toArray(),
+                    boundsMin: box.min.toArray(), boundsMax: box.max.toArray(),
+                    meshes, vertices, triangles
+                };
+            }
+            P.camera = { position: camera.position.toArray(), target: controls.target.toArray(), fov: camera.fov };
+            P.viewport = { width: window.innerWidth, height: window.innerHeight, pixelRatio: renderer.getPixelRatio() };
+            const sk = pencilPass.uniforms;
+            P.sketch = Object.assign({
+                lineColour: '#' + sk.uLineColor.value.getHexString(), edgeThreshold: sk.uEdgeThreshold.value,
+                lineThickness: sk.uLineThickness.value, grain: sk.uProceduralGrain.value
+            }, bindingsToPreset('sketch'));
+            P.hatch = Object.assign({}, H, { reveal: REVEAL.uReveal.value });   // reveal: 1 = fully inked, 0 = washed out
+
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(new Blob([JSON.stringify(P, null, 2)], { type: 'application/json' }));
+            a.download = '3d-shaders-' + activeShaderType + '.json';
+            a.click(); URL.revokeObjectURL(a.href);
+
+            const status = document.getElementById('export-status');
+            status.textContent = 'exported ' + a.download; status.style.display = 'block';
+            clearTimeout(exportState.timer);
+            exportState.timer = setTimeout(() => { status.style.display = 'none'; }, 2500);
+        }
+        document.getElementById('export-json').addEventListener('click', exportState);
+
+        // --- 8. Animation Loop ---
+        const clock = new THREE.Clock();
+        function animate() {
+            requestAnimationFrame(animate);
+            const dt = clock.getDelta();
+            controls.update();
+            applyMouseBindings();
+            if (isHatch()) {
+                tickReveal(dt);                                     // wash-out / reveal animation
+                renderer.setRenderTarget(null);
+                renderer.render(scene, camera);                     // single pass: shadow map + hatch materials
+            } else if (isSketch()) {
+                scene.overrideMaterial = normalMat;                 // pass 1 → surface-normal buffer
+                renderer.setRenderTarget(normalTarget);
+                renderer.clear();
+                renderer.render(scene, camera);
+                scene.overrideMaterial = null;                      // pass 2 → composite + Sobel pencil
+                renderer.setRenderTarget(null);
+                composer.render();
+            } else if (isEtch()) {
+                const scroll = etchUniforms.uNoiseScroll.value, background = scene.background;
+                scroll.x += E.texFlow * dt * 0.6; scroll.y += E.texFlow * dt;       // cloud texture drift
+                scene.overrideMaterial = etchNormalMat; scene.background = null;    // pass 1 → normals on black
+                renderer.setRenderTarget(etchTarget);
+                renderer.render(scene, camera);
+                scene.overrideMaterial = null; scene.background = background;       // pass 2 → edge lines over the background colour
+                renderer.setRenderTarget(null);
+                renderer.render(etchScene, etchCamera);
+            } else {
+                renderer.setRenderTarget(null);
+                renderer.render(scene, camera);
+            }
+        }
+        animate();
+    </script>
+</body>
+</html>
